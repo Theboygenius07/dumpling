@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ChartColumn, Check, ChevronsUpDown, FlaskConical, Inbox, Lightbulb, ListChecks, LogOut, Plug, Plus, Settings, Ticket, UserPlus } from "lucide-react";
+import { ChartColumn, Check, ChevronsUpDown, FlaskConical, Inbox, Lightbulb, ListChecks, LogOut, Menu, Plug, Plus, Settings, Ticket, UserPlus, X } from "lucide-react";
 import { Avatar, Dots, DumplingMark, queue, useStore } from "./ui";
 
 type Role = "tester" | "manager" | "developer" | "workspace";
@@ -20,6 +20,19 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const role = roleOf(path);
   const { s, empty, testerId } = useStore();
+  // On a phone the sidebar is a drawer behind the top bar's menu button.
+  const [nav, setNav] = useState(false);
+  const menuBtn = useRef<HTMLButtonElement>(null);
+  const closeBtn = useRef<HTMLButtonElement>(null);
+  useEffect(() => { setNav(false); }, [path]);
+  useEffect(() => {
+    if (!nav) return;
+    closeBtn.current?.focus();
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { setNav(false); menuBtn.current?.focus(); } };
+    addEventListener("keydown", esc);
+    document.documentElement.style.overflow = "hidden";
+    return () => { removeEventListener("keydown", esc); document.documentElement.style.overflow = ""; };
+  }, [nav]);
   // The voiceover recorder and the account pages are full-screen, outside the app frame.
   if (path === "/" || path.startsWith("/voice") || path.startsWith("/signin") || path.startsWith("/signup")) return <>{children}</>;
   // A fresh install has no workspace yet: welcome, except on the page that makes one.
@@ -58,9 +71,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const allowed = !s || !here || areaRoles[here.role].includes(myRole as Role);
 
   return (
-    <div className="app">
-      <aside className="side">
-        <Link href="/insights" className="ws"><span className="ws-mark"><DumplingMark size={15} /></span>Dumpling</Link>
+    <div className={`app${nav ? " nav-open" : ""}`}>
+      <aside className="side" id="app-nav" aria-label="Main">
+        <div className="side-top">
+          <Link href="/insights" className="ws"><span className="ws-mark"><DumplingMark size={15} /></span>Dumpling</Link>
+          <button ref={closeBtn} className="icon-btn side-close" onClick={() => { setNav(false); menuBtn.current?.focus(); }} aria-label="Close menu"><X size={18} /></button>
+        </div>
         <WorkspaceSwitcher />
         {shown.map((g) => (
           <div key={g.label}>
@@ -75,15 +91,17 @@ export function Shell({ children }: { children: React.ReactNode }) {
         ))}
         <div className="side-foot">{s?.demo && s.me.role === "manager" && <Persona />}<Account /></div>
       </aside>
+      {nav && <button className="scrim" aria-label="Close menu" tabIndex={-1} onClick={() => setNav(false)} />}
       <div className="main">
         <header className="ph">
-          <span className="crumb">{here?.icon}{here?.label ?? "Dumpling"}</span>
+          <button ref={menuBtn} className="icon-btn menu-btn" onClick={() => setNav(true)} aria-label="Open menu" aria-expanded={nav} aria-controls="app-nav"><Menu size={20} /></button>
+          <span className="crumb">{here?.icon}<span>{here?.label ?? "Dumpling"}</span></span>
           <span className="spacer" />
           <Viewing role={role} />
         </header>
         <div className="content">
           {allowed ? children : (
-            <div className="page panel"><div className="empty"><b style={{ color: "var(--text)", fontWeight: 500 }}>Not part of your role here</b><p className="small" style={{ maxWidth: 380 }}>You’re a {myRole} in {s?.cycle.product}. A manager can change your role in Settings › People.</p></div></div>
+            <div className="page panel"><div className="empty"><b>Not part of your role here</b><p className="small">You’re a {myRole} in {s?.cycle.product}. A manager can change your role in Settings › People.</p></div></div>
           )}
         </div>
       </div>
@@ -106,28 +124,28 @@ function WorkspaceSwitcher() {
   const sub = s.cycle.name.toLowerCase().startsWith(s.cycle.product.toLowerCase()) ? s.cycle.name.slice(s.cycle.product.length).replace(/^\s*·?\s*/, "") : s.cycle.name;
   return (
     <div ref={ref} style={{ position: "relative" }}>
-      <button className="cyc" onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} title="Switch workspace" style={{ width: "100%", border: 0, textAlign: "left" }}>
+      <button className="cyc" onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} title="Switch workspace">
         <span className="ws-prod">{s.cycle.product.slice(0, 1).toUpperCase()}</span>
-        <span className="cyc-text" style={{ flex: 1 }}>
+        <span className="cyc-text">
           <span className="cyc-name">{s.cycle.product}</span>
           <span className="cyc-sub"><i />{sub}</span>
         </span>
         <ChevronsUpDown size={14} className="muted" />
       </button>
       {open && (
-        <div className="menu" role="menu" style={{ top: 58, bottom: "auto", width: "100%" }}>
+        <div className="menu down" role="menu">
           <div className="menu-label">Workspaces</div>
           {workspaces.map((w) => (
             <button key={w.id} role="menuitem" className={w.id === s.workspace ? "on" : ""} onClick={async () => { setOpen(false); if (w.id !== s.workspace) { await switchTo(w.id); router.push("/insights"); } }}>
-              <span className="ws-prod" style={{ width: 22, height: 22, fontSize: 11, borderRadius: 6 }}>{w.name.slice(0, 1).toUpperCase()}</span>
-              <span className="grow" style={{ fontSize: 13, fontWeight: 500 }}>{w.name}</span>
+              <span className="ws-prod sm">{w.name.slice(0, 1).toUpperCase()}</span>
+              <span className="grow clip" style={{ fontWeight: 500 }}>{w.name}</span>
               {w.id === s.workspace && <Check size={14} />}
             </button>
           ))}
-          <div className="hr" style={{ margin: "5px 0" }} />
-          <button role="menuitem" onClick={() => { setOpen(false); router.push("/workspaces/new"); }}><Plus size={14} /><span style={{ fontSize: 13 }}>New workspace</span></button>
+          <div className="hr" />
+          <button role="menuitem" onClick={() => { setOpen(false); router.push("/workspaces/new"); }}><Plus size={14} /><span>New workspace</span></button>
           {!workspaces.some((w) => w.id === "ws_chalk" || w.id.startsWith("ws_demo_")) && (
-            <button role="menuitem" onClick={async () => { setOpen(false); await fetch("/api/seed", { method: "POST" }); await refresh(); router.push("/insights"); }}><DumplingMark size={14} /><span style={{ fontSize: 13 }}>Open the chalk demo</span></button>
+            <button role="menuitem" onClick={async () => { setOpen(false); await fetch("/api/seed", { method: "POST" }); await refresh(); router.push("/insights"); }}><DumplingMark size={14} /><span>Open the chalk demo</span></button>
           )}
         </div>
       )}
@@ -140,12 +158,12 @@ function Welcome() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   return (
-    <div style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 24 }}>
-      <div style={{ width: "min(520px, 100%)", textAlign: "center" }}>
-        <span className="ws-mark" style={{ width: 52, height: 52, borderRadius: 15, margin: "0 auto" }}><DumplingMark size={30} /></span>
-        <h1 style={{ marginTop: 18 }}>Dumpling</h1>
-        <p className="muted" style={{ marginTop: 8 }}>UAT feedback, neatly folded. Start a workspace for your product, or open the demo to see a test cycle already under way.</p>
-        <div className="row" style={{ justifyContent: "center", marginTop: 22 }}>
+    <div className="welcome">
+      <div className="welcome-in">
+        <span className="ws-mark"><DumplingMark size={28} /></span>
+        <h1>Dumpling</h1>
+        <p className="muted">UAT feedback, neatly folded. Start a workspace for your product, or open the demo to see a test cycle already under way.</p>
+        <div className="row">
           <button className="btn primary lg" onClick={() => router.push("/workspaces/new")}><Plus size={15} />New workspace</button>
           <button className="btn lg" disabled={busy} onClick={async () => { setBusy(true); await fetch("/api/seed", { method: "POST" }); await refresh(); setBusy(false); router.push("/insights"); }}>{busy ? <Dots /> : null}Open the chalk demo</button>
         </div>
@@ -170,12 +188,12 @@ function Account() {
       {open && (
         <div className="menu" role="menu">
           <div className="menu-label">{me.email}</div>
-          <button role="menuitem" onClick={async () => { await fetch("/api/auth/signout", { method: "POST" }); location.href = "/signin"; }}><LogOut size={14} /><span style={{ fontSize: 13 }}>Sign out</span></button>
+          <button role="menuitem" onClick={async () => { await fetch("/api/auth/signout", { method: "POST" }); location.href = "/signin"; }}><LogOut size={14} /><span>Sign out</span></button>
         </div>
       )}
       <button className="me-btn" onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open}>
         <Avatar t={me} />
-        <span className="grow"><div className="nm">{me.name}</div><div className="sb">{s ? `${s.me.role[0]!.toUpperCase()}${s.me.role.slice(1)} · ${s.cycle.product}` : "Signed in"}</div></span>
+        <span className="grow"><div className="nm clip">{me.name}</div><div className="sb">{s ? `${s.me.role[0]!.toUpperCase()}${s.me.role.slice(1)} · ${s.cycle.product}` : "Signed in"}</div></span>
         <ChevronsUpDown size={14} className="muted" />
       </button>
     </div>
@@ -185,14 +203,19 @@ function Account() {
 function Viewing({ role }: { role: Role }) {
   const { s, testerId } = useStore();
   if (!s) return null;
-  if (!(s.demo && s.me.role === "manager")) return <span className="viewing"><Avatar t={s.me} size="sm" />{s.me.name} · {s.me.role}</span>;
+  // On a phone the chip keeps the face and a first name; the full line is its title.
+  const chip = (who: { name: string }, long: string, short: string) => (
+    <span className="viewing" title={long}><Avatar t={who} size="sm" /><span className="v-long">{long}</span><span className="v-short">{short}</span></span>
+  );
+  if (!(s.demo && s.me.role === "manager")) return chip(s.me, `${s.me.name} · ${s.me.role}`, s.me.name.split(" ")[0]!);
   if (role === "tester") {
     const t = s.testers.find((x) => x.id === testerId) ?? s.testers[0];
-    if (!t) return <span className="viewing" style={{ paddingLeft: 9 }}>No testers yet</span>;
-    return <span className="viewing"><Avatar t={t} size="sm" />Viewing as {t.name} · tester</span>;
+    if (!t) return <span className="viewing" style={{ paddingLeft: 8 }}>No testers yet</span>;
+    return chip(t, `Viewing as ${t.name} · tester`, t.name.split(" ")[0]!);
   }
-  if (role === "developer") return <span className="viewing"><Avatar t={{ name: "Dev team" }} size="sm" />Viewing as the developer</span>;
-  return <span className="viewing"><Avatar t={{ name: s.manager.split(" (")[0]! }} size="sm" />Viewing as {s.manager.split(" (")[0]} · UAT manager</span>;
+  if (role === "developer") return chip({ name: "Dev team" }, "Viewing as the developer", "Developer");
+  const m = s.manager.split(" (")[0]!;
+  return chip({ name: m }, `Viewing as ${m} · UAT manager`, m.split(" ")[0]!);
 }
 
 function Persona() {
@@ -207,17 +230,17 @@ function Persona() {
   }, [open]);
   if (!s) return null;
   const people = s.testers.filter((x) => !x.userId && x.id.startsWith("t_") && x.id !== "t_field");
-  if (!people.length) return <Link href="/settings?tab=people" className="me-btn"><span className="avatar" style={{ background: "var(--raise)", color: "var(--text-2)" }}><UserPlus size={13} /></span><span className="grow"><div className="nm">Add testers</div><div className="sb">No one is testing yet</div></span></Link>;
+  if (!people.length) return <Link href="/settings?tab=people" className="me-btn"><span className="avatar ph-ic"><UserPlus size={13} /></span><span className="grow"><div className="nm">Add testers</div><div className="sb">No one is testing yet</div></span></Link>;
   const t = people.find((x) => x.id === testerId) ?? people[0]!;
   return (
-    <div ref={ref}>
+    <div ref={ref} style={{ position: "relative" }}>
       {open && (
         <div className="menu" role="menu">
           <div className="menu-label">Demo: act as a sample tester</div>
           {people.map((x) => (
             <button key={x.id} role="menuitem" className={x.id === t.id ? "on" : ""} onClick={() => { setTesterId(x.id); setOpen(false); }}>
               <Avatar t={x} size="sm" />
-              <span className="grow"><div style={{ fontSize: 13, fontWeight: 500 }}>{x.name}</div><div className="small muted">{x.env.browser} · {x.env.os}</div></span>
+              <span className="grow"><div style={{ fontWeight: 500 }}>{x.name}</div><div className="label">{x.env.browser} · {x.env.os}</div></span>
               {x.id === t.id && <Check size={14} />}
             </button>
           ))}
@@ -225,7 +248,7 @@ function Persona() {
       )}
       <button className="me-btn" onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} data-testid="persona">
         <Avatar t={t} />
-        <span className="grow"><div className="nm">{t.name}</div><div className="sb">Demo tester · {t.env.browser}</div></span>
+        <span className="grow"><div className="nm clip">{t.name}</div><div className="sb">Demo tester · {t.env.browser}</div></span>
         <ChevronsUpDown size={14} className="muted" />
       </button>
     </div>

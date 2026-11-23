@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Check, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, Clock, GitMerge, Lightbulb, MessageCircleQuestion, Minus, Plug, Plus, Sparkles, Split, Ticket as TicketIcon,
 } from "lucide-react";
@@ -10,14 +10,24 @@ import {
 
 type Act = (body: object, done: string, advance?: boolean) => Promise<boolean>;
 
+const phone = () => typeof window !== "undefined" && matchMedia("(max-width: 860px)").matches;
+
 export default function ReviewPage() {
   const { s, refresh, toast } = useStore();
   const [sel, setSel] = useState<string | null>(null);
+  // On a phone the queue and a case take turns: the list first, then one case with a way back.
+  const [open, setOpen] = useState(false);
+  const listY = useRef(0);
   const items = useMemo(() => (s ? queue(s) : []), [s]);
   const idx = Math.max(0, items.findIndex((i) => i.id === sel));
   const current = items[idx];
 
-  const go = useCallback((d: number) => { const n = items[idx + d]; if (n) setSel(n.id); }, [items, idx]);
+  const go = useCallback((d: number) => { const n = items[idx + d]; if (n) { setSel(n.id); if (phone()) scrollTo(0, 0); } }, [items, idx]);
+  const pick = (id: string) => {
+    setSel(id);
+    if (phone()) { listY.current = scrollY; setOpen(true); scrollTo(0, 0); }
+  };
+  const back = () => { setOpen(false); requestAnimationFrame(() => scrollTo(0, listY.current)); };
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement).tagName;
@@ -29,7 +39,7 @@ export default function ReviewPage() {
     return () => removeEventListener("keydown", k);
   }, [go]);
 
-  if (!s) return <div className="page empty"><Dots /></div>;
+  if (!s) return <div className="page loading"><Dots /></div>;
 
   const act: Act = async (body, done, advance = true) => {
     const next = items[idx + 1]?.id ?? items[idx - 1]?.id ?? null;
@@ -56,23 +66,23 @@ export default function ReviewPage() {
   ];
 
   return (
-    <div className="review">
-      <aside className="queue">
-        <div className="row between" style={{ padding: "4px 10px 2px" }}>
+    <div className={`review${open && current ? " detail" : ""}${current ? "" : " done"}${sel === null ? " fresh" : ""}`}>
+      <aside className="queue" aria-label="To decide">
+        <div className="queue-head">
           <h3>To decide</h3>
           <span className="small muted">{items.length}</span>
         </div>
         {groups.filter((g) => g.items.length).map((g) => (
           <div key={g.label}>
             <div className="qgroup">{g.label}<span className="n">{g.items.length}</span></div>
-            {g.items.map((i) => <QueueRow key={i.id} i={i} on={current?.id === i.id} onClick={() => setSel(i.id)} />)}
+            {g.items.map((i) => <QueueRow key={i.id} i={i} on={current?.id === i.id} onClick={() => pick(i.id)} />)}
           </div>
         ))}
         {waiting.length > 0 && (
           <div>
             <div className="qgroup">Waiting on testers<span className="n">{waiting.length}</span></div>
             {waiting.map((f) => (
-              <div key={f.id} className="qrow" style={{ cursor: "default" }}>
+              <div key={f.id} className="qrow static">
                 <Status kind="progress" />
                 <div><div className="t clip" style={{ color: "var(--text-2)" }}>{f.text}</div><div className="m">{first(testerOf(s, f.testerId))} · asked {ago(f.messages.at(-1)!.at)}</div></div>
               </div>
@@ -82,7 +92,7 @@ export default function ReviewPage() {
       </aside>
 
       {current ? (
-        <Case key={current.id} s={s} item={current} n={idx + 1} total={items.length} go={go} act={act} />
+        <Case key={current.id} s={s} item={current} n={idx + 1} total={items.length} go={go} act={act} back={back} />
       ) : (
         <div className="case"><Empty icon={<CircleCheck size={20} />} title="All decided">Every note has had a person’s decision. New notes appear here as they arrive.</Empty></div>
       )}
@@ -100,7 +110,7 @@ function QueueRow({ i, on, onClick }: { i: Item; on: boolean; onClick: () => voi
     icon = <Status kind="known" />; meta = `${i.t.id} · new report`;
   } else {
     const k = i.f.analysis?.kind ?? "unclear";
-    icon = <span className={`kind-dot ${k}`} style={{ margin: "3px 3px 0" }} />; meta = KIND[k];
+    icon = <span className={`kind-dot ${k}`} />; meta = KIND[k];
   }
   return (
     <button className={`qrow ${on ? "on" : ""}`} onClick={onClick}>
@@ -112,13 +122,15 @@ function QueueRow({ i, on, onClick }: { i: Item; on: boolean; onClick: () => voi
 
 // ---------- one case ----------
 
-function Case({ s, item, n, total, go, act }: { s: State; item: Item; n: number; total: number; go: (d: number) => void; act: Act }) {
+function Case({ s, item, n, total, go, act, back }: { s: State; item: Item; n: number; total: number; go: (d: number) => void; act: Act; back: () => void }) {
   return (
     <section className="case">
       <div className="case-nav">
+        <button className="btn ghost back-btn" onClick={back}><ChevronLeft size={16} />To decide</button>
+        <span className="spacer only-phone" />
         <button className="icon-btn" onClick={() => go(-1)} disabled={n <= 1} aria-label="Previous case"><ChevronLeft size={16} /></button>
         <button className="icon-btn" onClick={() => go(1)} disabled={n >= total} aria-label="Next case"><ChevronRight size={16} /></button>
-        <span>{n} of {total}</span>
+        <span className="count">{n} of {total}</span>
       </div>
       {item.type === "group" && <GroupCase s={s} g={item.g} members={item.members} family={item.family} act={act} />}
       {item.type === "known" && <KnownCase s={s} g={item.g} t={item.t} fresh={item.fresh} act={act} />}
@@ -178,7 +190,7 @@ function GroupCase({ s, g, members, family, act }: { s: State; g: Group; members
           </div>
           {near.length > 0 && (
             <>
-              <div className="section-label"><span className="label">Might be the same problem — you decide</span></div>
+              <div className="section-label"><span className="label">Might be the same problem: you decide</span></div>
               <div className="stack">{near.map(({ f, l }) => <Maybe key={f.id} s={s} f={f} l={l} g={g} act={act} />)}</div>
             </>
           )}
@@ -211,10 +223,10 @@ function Who({ s, f }: { s: State; f: Feedback }) {
   const t = testerOf(s, f.testerId);
   const where = stepOf(s, f).step ? `Step ${stepOf(s, f).step!.n}` : f.origin?.page ? (f.origin.page.replace(/^https?:\/\/[^/]+/, "") || "/") : "In the app";
   return (
-    <div className="row" style={{ minWidth: 0, gap: 9 }}>
+    <div className="row who-line" style={{ minWidth: 0 }}>
       <Avatar t={t} size="sm" />
       <span style={{ fontWeight: 500, whiteSpace: "nowrap" }}>{t?.name}</span>
-      {f.source !== "tester" && <span className="pill info" style={{ height: 20, flex: "none" }}><Plug size={11} />{f.source === "app" ? "From the app" : "Report a problem"}</span>}
+      {f.source !== "tester" && <span className="pill info sm" style={{ flex: "none" }}><Plug size={11} />{f.source === "app" ? "From the app" : "Report a problem"}</span>}
       <span className="small muted clip">{t?.env.browser} · {where} · {ago(f.at)}</span>
     </div>
   );
@@ -227,7 +239,7 @@ function Reasons({ l }: { l: Link }) {
         {l.same.slice(0, 3).map((x) => <li key={x}><Plus size={12} color="var(--green)" strokeWidth={2.6} />{x}</li>)}
         {l.differ.slice(0, 2).map((x) => <li key={x}><Minus size={12} color="var(--orange)" strokeWidth={2.6} />{x}</li>)}
       </ul>
-      <p className="small muted" style={{ marginTop: 8 }}>
+      <p className="small muted" style={{ marginTop: 12 }}>
         From: wording {Math.round(l.textScore * 100)}% alike{l.sameStep ? " · same step" : ""} · {l.by === "model" ? "the model compared both notes" : "rules only"}{l.testerSaid ? " · the tester said it’s the same" : ""}.
       </p>
     </div>
@@ -245,28 +257,27 @@ function Report({ s, f, g, first: isFirst, act }: { s: State; f: Feedback; g: Gr
     <div className="report">
       <div className="report-head">
         <Who s={s} f={f} />
-        <span className="spacer" />
         {f.status === "asked" && <span className="pill warn"><Clock size={11} />Waiting on {name}</span>}
-        <span className="hover-actions">
-          {g.memberIds.length > 1 && f.status !== "ticketed" && (
-            <button className="btn ghost sm" title="Take this report out of the group" onClick={() => act({ action: "split", feedbackId: f.id }, `${name}’s note is now its own case.`, false)}><Split size={13} />Not the same</button>
-          )}
-          {/* App users have no inbox in Dumpling, so there is no one to ask. */}
-          {f.status === "new" && f.source === "tester" && <button className="btn ghost sm" onClick={() => setAsking(!asking)}><MessageCircleQuestion size={13} />Ask {name}</button>}
-          <KindSwitch f={f} act={act} />
-        </span>
         {best && (
-          <button className="mchip" onClick={() => setWhy(!why)} aria-expanded={why} title={linkLabel(best).text}>
+          <button className="mchip" onClick={() => setWhy(!why)} aria-expanded={why} title={linkLabel(best).text} aria-label={`${linkLabel(best).text}: show why`}>
             <Meter value={best.score} tone={linkLabel(best).tone} width={30} />
-            <ChevronDown size={12} style={{ transform: why ? "rotate(180deg)" : "none", transition: "transform 150ms" }} />
+            <ChevronDown size={12} className="chev" />
           </button>
         )}
       </div>
-      <div className="quote" style={{ marginTop: 10 }}>{f.text}</div>
-      {answers.map((m) => <p key={m.id} className="small" style={{ marginTop: 7 }}><span className="muted">{name} added:</span> {m.text}</p>)}
-      {!!f.origin?.errors?.length && <p className="small" style={{ marginTop: 7 }}><span className="muted">Captured by the app:</span> <span className="mono">{f.origin.errors.join(" · ")}</span></p>}
-      {thin && !!f.analysis?.missing.length && <p className="small" style={{ marginTop: 7, color: "var(--warn)" }}>Needs a little more: {f.analysis.missing.join(", ")}</p>}
-      {why && best && <><div className="small" style={{ marginTop: 10, fontWeight: 500 }}>{linkLabel(best).text} as {first(testerOf(s, fbOf(s, otherEnd(best, f.id))?.testerId ?? ""))}’s note</div><Reasons l={best} /></>}
+      <div className="quote">{f.text}</div>
+      {answers.map((m) => <p key={m.id} className="report-note"><span className="muted">{name} added:</span> {m.text}</p>)}
+      {!!f.origin?.errors?.length && <p className="report-note"><span className="muted">Captured by the app:</span> <span className="mono">{f.origin.errors.join(" · ")}</span></p>}
+      {thin && !!f.analysis?.missing.length && <p className="report-note" style={{ color: "var(--warn)" }}>Needs a little more: {f.analysis.missing.join(", ")}</p>}
+      {why && best && <><div className="why-title">{linkLabel(best).text} as {first(testerOf(s, fbOf(s, otherEnd(best, f.id))?.testerId ?? ""))}’s note</div><Reasons l={best} /></>}
+      <ReportTools>
+        {g.memberIds.length > 1 && f.status !== "ticketed" && (
+          <button className="btn ghost sm" title="Take this report out of the group" onClick={() => act({ action: "split", feedbackId: f.id }, `${name}’s note is now its own case.`, false)}><Split size={13} />Not the same</button>
+        )}
+        {/* App users have no inbox in Dumpling, so there is no one to ask. */}
+        {f.status === "new" && f.source === "tester" && <button className="btn ghost sm" onClick={() => setAsking(!asking)} aria-expanded={asking}><MessageCircleQuestion size={13} />Ask {name}</button>}
+        <KindSwitch f={f} act={act} />
+      </ReportTools>
       {asking && <AskBox s={s} f={f} act={act} onDone={() => setAsking(false)} />}
     </div>
   );
@@ -281,23 +292,27 @@ function Maybe({ s, f, l, g, act }: { s: State; f: Feedback; l: Link; g: Group; 
     <div className="report maybe">
       <div className="report-head">
         <Who s={s} f={f} />
-        <span className="spacer" />
         {f.status === "asked" && <span className="pill warn"><Clock size={11} />Waiting on {name}</span>}
         <button className="mchip" onClick={() => setWhy(!why)} aria-expanded={why}>
-          <span className="small">{lab.text}</span>
+          <span>{lab.text}</span>
           <Meter value={l.score} tone={lab.tone} width={30} />
-          <ChevronDown size={12} style={{ transform: why ? "rotate(180deg)" : "none", transition: "transform 150ms" }} />
+          <ChevronDown size={12} className="chev" />
         </button>
       </div>
-      <div className="quote" style={{ marginTop: 10 }}>{f.text}</div>
+      <div className="quote">{f.text}</div>
       {why && <Reasons l={l} />}
-      <div className="row" style={{ marginTop: 10, gap: 6 }}>
-        <button className="btn sm" onClick={() => act({ action: "join", feedbackId: f.id, groupId: g.id }, `Added ${name}’s note to this case.`, false)}><GitMerge size={13} />Same problem — add it</button>
-        {f.status === "new" && f.source === "tester" && <button className="btn ghost sm" onClick={() => setAsking(!asking)}><MessageCircleQuestion size={13} />Ask {name} first</button>}
+      <div className="report-actions">
+        <button className="btn sm" onClick={() => act({ action: "join", feedbackId: f.id, groupId: g.id }, `Added ${name}’s note to this case.`, false)}><GitMerge size={13} />Same problem: add it</button>
+        {f.status === "new" && f.source === "tester" && <button className="btn ghost sm" onClick={() => setAsking(!asking)} aria-expanded={asking}><MessageCircleQuestion size={13} />Ask {name} first</button>}
       </div>
       {asking && <AskBox s={s} f={f} act={act} onDone={() => setAsking(false)} />}
     </div>
   );
+}
+
+/** A report's tools: on hover with a mouse, in plain view on a touch screen. */
+function ReportTools({ children }: { children: React.ReactNode }) {
+  return <div className="hover-actions">{children}</div>;
 }
 
 function KindSwitch({ f, act }: { f: Feedback; act: Act }) {
@@ -308,7 +323,7 @@ function KindSwitch({ f, act }: { f: Feedback; act: Act }) {
       {KIND[k]}
       <ChevronDown size={12} />
       <select aria-label="Change what this is" value="" style={{ position: "absolute", inset: 0, opacity: 0, cursor: "pointer" }}
-        onChange={(e) => e.target.value && act({ action: "set-kind", feedbackId: f.id, kind: e.target.value }, `Changed to ${KIND[e.target.value as Kind].toLowerCase()} — logged as your call.`, false)}>
+        onChange={(e) => e.target.value && act({ action: "set-kind", feedbackId: f.id, kind: e.target.value }, `Changed to ${KIND[e.target.value as Kind].toLowerCase()}. Logged as your call.`, false)}>
         <option value="">Change to…</option>
         {(["bug", "idea", "question", "praise"] as Kind[]).filter((x) => x !== k).map((x) => <option key={x} value={x}>{KIND[x]}</option>)}
       </select>
@@ -327,11 +342,11 @@ function AskBox({ s, f, act, onDone }: { s: State; f: Feedback; act: Act; onDone
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
-    <div className="why-panel stack" style={{ marginTop: 10 }}>
-      <div className="row"><MessageCircleQuestion size={14} /><b style={{ fontWeight: 500, fontSize: 13 }}>A kind question for {name}</b><span className="spacer" /><span className="small muted">Drafted by Dumpling — edit freely</span></div>
-      <textarea className="textarea" style={{ minHeight: 60 }} value={busy ? "Drafting…" : text} onChange={(e) => setText(e.target.value)} />
+    <div className="why-panel ask-box stack">
+      <div className="ask-box-head"><MessageCircleQuestion size={14} /><b>A kind question for {name}</b><span className="small muted">Drafted by Dumpling: edit freely</span></div>
+      <textarea className="textarea" style={{ minHeight: 64 }} value={busy ? "Drafting…" : text} onChange={(e) => setText(e.target.value)} aria-label={`Question for ${name}`} />
       <input className="input" value={options.join("  ·  ")} onChange={(e) => setOptions(e.target.value.split("·").map((x) => x.trim()))} aria-label="One-tap answers" title="One-tap answers they can pick" />
-      <div className="row">
+      <div className="row wrap">
         <button className="btn primary sm" disabled={busy || !text.trim()} onClick={async () => { if (await act({ action: "ask", feedbackId: f.id, text, options: options.filter(Boolean) }, `Asked ${name}. Their answer will come back here.`, false)) onDone(); }}>Send to {name}</button>
         <button className="btn ghost sm" onClick={onDone}>Cancel</button>
       </div>
@@ -362,7 +377,7 @@ function TicketPanel({ s, g, members, act }: { s: State; g: Group; members: Feed
   const thin = members.every((f) => f.analysis?.evidence === "thin");
   const asked = members.some((f) => f.status === "asked");
   if (!d || !draft) {
-    return <div className="decide-body" style={{ paddingBottom: 16 }}><div className="row"><Dots /><span className="small muted">Drafting the ticket from {members.length === 1 ? "this note" : `${members.length} notes`}…</span></div></div>;
+    return <div className="decide-body end-pad"><div className="row"><Dots /><span className="small muted">Drafting the ticket from {members.length === 1 ? "this note" : `${members.length} notes`}…</span></div></div>;
   }
   const set = <K extends keyof TicketDraft>(k: K, v: TicketDraft[K]) => setD({ ...d, [k]: v });
   const changed = (k: keyof TicketDraft) => JSON.stringify(d[k]) !== JSON.stringify(draft[k]);
@@ -372,10 +387,10 @@ function TicketPanel({ s, g, members, act }: { s: State; g: Group; members: Feed
   return (
     <>
       <div className="decide-body stack-16">
-        <div className="row between"><span className="label">New ticket · {next}</span><span className="small muted row" style={{ gap: 5 }}><Sparkles size={12} />Drafted by Dumpling</span></div>
+        <div className="panel-head"><span className="label">New ticket · {next}</span><span className="drafted"><Sparkles size={12} />Drafted by Dumpling</span></div>
         {thin && (
           <div className="ask small">
-            <b style={{ fontWeight: 500 }}>Not enough to act on yet.</b> That isn’t a no — {asked ? "a question is with the tester." : "ask one question first; Dumpling will read the answer into this draft."}
+            <b style={{ fontWeight: 500 }}>Not enough to act on yet.</b> That isn’t a no: {asked ? "a question is with the tester." : "ask one question first; Dumpling will read the answer into this draft."}
           </div>
         )}
         <textarea className="title-input" rows={2} value={d.title} onChange={(e) => set("title", e.target.value)} aria-label="Title" />
@@ -388,16 +403,16 @@ function TicketPanel({ s, g, members, act }: { s: State; g: Group; members: Feed
               </button>
             ))}
           </div>
-          <p className="small muted" style={{ marginTop: 6 }}>{draft.severityWhy}</p>
+          <p className="small muted" style={{ marginTop: 8 }}>{draft.severityWhy}</p>
         </div>
         <div>
           <button className="details-toggle" onClick={() => setDetails(!details)} aria-expanded={details}>
-            <ChevronRight size={14} style={{ transform: details ? "rotate(90deg)" : "none", transition: "transform 150ms" }} />
-            <span className="grow" style={{ textAlign: "left" }}>Details</span>
+            <ChevronRight size={14} className="chev" />
+            <span className="grow">Details</span>
             <span className="small muted">{d.steps.filter(Boolean).length} steps · expected · what happened{edits ? ` · ${edits} edited` : ""}</span>
           </button>
           {details && (
-            <div className="stack" style={{ marginTop: 10 }}>
+            <div className="stack" style={{ marginTop: 12 }}>
               <label className="field"><span className="label">Steps to reproduce</span><textarea className="textarea" rows={Math.min(7, d.steps.length + 1)} value={d.steps.join("\n")} onChange={(e) => set("steps", e.target.value.split("\n"))} /></label>
               <label className="field"><span className="label">Expected</span><textarea className="textarea" style={{ minHeight: 56 }} value={d.expected} onChange={(e) => set("expected", e.target.value)} /></label>
               <label className="field"><span className="label">What happened</span><textarea className="textarea" style={{ minHeight: 70 }} value={d.actual} onChange={(e) => set("actual", e.target.value)} /></label>
@@ -408,16 +423,16 @@ function TicketPanel({ s, g, members, act }: { s: State; g: Group; members: Feed
         {members.length === 1 && (
           <div>
             <button className="link" onClick={() => setReplying(!replying)}>Works as designed? Explain kindly instead</button>
-            {replying && <div style={{ marginTop: 10 }}><ReplyBox s={s} f={members[0]!} purpose="not-a-bug" act={act} /></div>}
+            {replying && <div style={{ marginTop: 12 }}><ReplyBox s={s} f={members[0]!} purpose="not-a-bug" act={act} /></div>}
           </div>
         )}
       </div>
       <div className="decide-foot">
         <button className="btn primary lg block" disabled={!d.title.trim()}
-          onClick={() => act({ action: "create-ticket", groupId: g.id, draft: { ...d, severityWhy: draft.severityWhy } }, `${next} created — ${members.length === 1 ? "the tester has" : `all ${members.length} testers have`} been told.`)}>
+          onClick={() => act({ action: "create-ticket", groupId: g.id, draft: { ...d, severityWhy: draft.severityWhy } }, `${next} created. ${members.length === 1 ? "The tester has" : `All ${members.length} testers have`} been told.`)}>
           <TicketIcon size={15} />Create ticket
         </button>
-        <p className="small muted" style={{ textAlign: "center", marginTop: 7 }}>{members.length === 1 ? "The tester is told." : `All ${members.length} testers are told and credited.`}</p>
+        <p className="small muted">{members.length === 1 ? "The tester is told." : `All ${members.length} testers are told and credited.`}</p>
       </div>
     </>
   );
@@ -436,14 +451,14 @@ function IdeaPanel({ s, g, members, act }: { s: State; g: Group; members: Feedba
   return (
     <>
       <div className="decide-body stack">
-        <div className="row between"><span className="label">Ideas backlog</span><span className="small muted row" style={{ gap: 5 }}><Sparkles size={12} />Drafted by Dumpling</span></div>
-        <p className="small muted">Not a ticket — it joins a theme the product team plans from, and everyone who asked is told.</p>
+        <div className="panel-head"><span className="label">Ideas backlog</span><span className="drafted"><Sparkles size={12} />Drafted by Dumpling</span></div>
+        <p className="small muted">Not a ticket: it joins a theme the product team plans from, and everyone who asked is told.</p>
         <label className="field"><span className="label">Message to {who}</span>
           <textarea className="textarea" style={{ minHeight: 120 }} value={loading ? "Drafting…" : text} onChange={(e) => setText(e.target.value)} />
         </label>
       </div>
       <div className="decide-foot">
-        <button className="btn primary lg block" disabled={loading || !text.trim()} onClick={() => act({ action: "file-idea", groupId: g.id, text }, `Filed in the ideas backlog — ${who} told.`)}><Lightbulb size={15} />File idea and tell {members.length === 1 ? first(testerOf(s, members[0]!.testerId)) : `all ${members.length}`}</button>
+        <button className="btn primary lg block" disabled={loading || !text.trim()} onClick={() => act({ action: "file-idea", groupId: g.id, text }, `Filed in the ideas backlog. ${who[0]!.toUpperCase()}${who.slice(1)} told.`)}><Lightbulb size={15} />File idea and tell {members.length === 1 ? first(testerOf(s, members[0]!.testerId)) : `all ${members.length}`}</button>
       </div>
     </>
   );
@@ -464,14 +479,14 @@ function KnownCase({ s, g, t, fresh, act }: { s: State; g: Group; t: Ticket; fre
       <div className="case-body">
         <div className="stack">{fresh.map((f) => <Report key={f.id} s={s} f={f} g={g} first={false} act={act} />)}</div>
         <div className="decide">
-          <div className="decide-body stack" style={{ paddingBottom: 12 }}>
+          <div className="decide-body end-pad stack">
             <span className="label">Add to {t.id}?</span>
             <p className="small muted">The tester is told their note counted, and which ticket it joined.</p>
           </div>
           <div className="decide-foot stack">
             {fresh.map((f) => (
-              <div key={f.id} className="row">
-                <button className="btn primary grow" onClick={() => act({ action: "add-witness", feedbackId: f.id }, `Added to ${t.id} — ${first(testerOf(s, f.testerId))} has been told.`)}><Check size={14} />Add {first(testerOf(s, f.testerId))}’s note</button>
+              <div key={f.id} className="decide-row">
+                <button className="btn primary" onClick={() => act({ action: "add-witness", feedbackId: f.id }, `Added to ${t.id}. ${first(testerOf(s, f.testerId))} has been told.`)}><Check size={14} />Add {first(testerOf(s, f.testerId))}’s note</button>
                 <button className="btn" onClick={() => act({ action: "split", feedbackId: f.id }, "It’s its own case now.")}>Not the same</button>
               </div>
             ))}
@@ -492,11 +507,12 @@ function SingleCase({ s, f, act }: { s: State; f: Feedback; act: Act }) {
       <div className="case-meta">{KIND[k]} from {testerOf(s, f.testerId)?.name} · {k === "praise" ? "worth passing on" : "a short answer saves a duplicate later"}</div>
       <div className="case-body">
         <div className="report" style={{ alignSelf: "start" }}>
-          <div className="report-head"><Who s={s} f={f} /><span className="spacer" /><span className="hover-actions"><KindSwitch f={f} act={act} /></span></div>
-          <div className="quote" style={{ marginTop: 10 }}>{f.text}</div>
+          <div className="report-head"><Who s={s} f={f} /></div>
+          <div className="quote">{f.text}</div>
+          <ReportTools><KindSwitch f={f} act={act} /></ReportTools>
         </div>
         <div className="decide">
-          <div className="decide-body stack" style={{ paddingBottom: 16 }}>
+          <div className="decide-body end-pad stack">
             <span className="label">{k === "praise" ? "Say thank you" : `Answer ${first(testerOf(s, f.testerId))}`}</span>
             <ReplyBox s={s} f={f} purpose={k === "praise" ? "thank" : "answer"} act={act} />
           </div>
@@ -520,14 +536,14 @@ function ReplyBox({ s, f, purpose, act }: { s: State; f: Feedback; purpose: "ans
   return (
     <div className="stack">
       {needsFacts && (
-        <div className="row">
+        <div className="reply-facts">
           <input className="input" value={facts} onChange={(e) => setFacts(e.target.value)} placeholder={purpose === "not-a-bug" ? "Why it works this way, in a few words" : "The answer, in a few words"} />
           <button className="btn" disabled={!facts.trim() || busy} onClick={draft} title="Draft a kind reply">{busy ? <Dots /> : <Sparkles size={13} />}Draft</button>
         </div>
       )}
       {(text || !needsFacts) && (
         <>
-          <textarea className="textarea" style={{ minHeight: 110 }} value={busy && !text ? "Drafting…" : text} onChange={(e) => setText(e.target.value)} aria-label={`Message to ${name}`} />
+          <textarea className="textarea" style={{ minHeight: 112 }} value={busy && !text ? "Drafting…" : text} onChange={(e) => setText(e.target.value)} aria-label={`Message to ${name}`} />
           <button className="btn primary block" disabled={!text.trim()} onClick={() => act({ action: purpose === "thank" ? "thank" : "answer", feedbackId: f.id, text }, `Sent to ${name}.`)}>Send to {name}</button>
         </>
       )}

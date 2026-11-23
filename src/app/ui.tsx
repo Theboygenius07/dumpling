@@ -100,7 +100,7 @@ export function useStore() {
 export async function post<T = unknown>(url: string, body: unknown): Promise<T> {
   const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error((j as { message?: string }).message ?? "Something went wrong — try again.");
+  if (!r.ok) throw new Error((j as { message?: string }).message ?? "Something went wrong. Try again.");
   return j as T;
 }
 
@@ -110,8 +110,8 @@ export const KIND: Record<Kind, string> = { bug: "Bug", idea: "Idea", question: 
 
 export const EVIDENCE: Record<Analysis["evidence"], { label: string; tone: string; say: string }> = {
   strong: { label: "Enough to act on", tone: "good", say: "A developer could start on this." },
-  some: { label: "Useful, one gap", tone: "info", say: "Good to go — one detail would help." },
-  thin: { label: "Needs a little more", tone: "warn", say: "Not enough to act on yet — a kind question will help." },
+  some: { label: "Useful, one gap", tone: "info", say: "Good to go. One detail would help." },
+  thin: { label: "Needs a little more", tone: "warn", say: "Not enough to act on yet. A kind question will help." },
 };
 
 export const SEV: Record<Severity, { label: string; tone: string; say: string }> = {
@@ -130,7 +130,7 @@ export function linkLabel(l: Link) {
   if (l.verdict === "same" && l.score >= 0.68) return { text: "Likely the same", tone: "good" };
   if (l.verdict === "related") return { text: "Related, probably not the same", tone: "info" };
   if (l.verdict === "different") return { text: "Probably different", tone: "ghost" };
-  return { text: "Not sure — your call", tone: "warn" };
+  return { text: "Not sure, your call", tone: "warn" };
 }
 
 const TONE: Record<string, string> = { good: "var(--green)", info: "var(--accent)", warn: "var(--orange)", bug: "var(--red)", ghost: "var(--text-3)", ink: "var(--text)" };
@@ -202,8 +202,8 @@ export function Empty({ icon, title, children }: { icon: React.ReactNode; title:
   return (
     <div className="empty">
       <span className="ic">{icon}</span>
-      <b style={{ color: "var(--text)", fontWeight: 500 }}>{title}</b>
-      {children && <p className="small" style={{ maxWidth: 360 }}>{children}</p>}
+      <b>{title}</b>
+      {children && <p className="small">{children}</p>}
     </div>
   );
 }

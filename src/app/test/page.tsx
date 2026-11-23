@@ -17,7 +17,7 @@ const CHOICES: { v: Verdict; label: string; hint: string; icon: React.ReactNode;
 
 export default function TestPage() {
   const { s, testerId } = useStore();
-  if (!s) return <div className="page empty"><Dots /></div>;
+  if (!s) return <div className="page loading"><Dots /></div>;
   if (!s.scripts.length) return <div className="page panel"><Empty icon={<ListChecks size={18} />} title="No test scripts yet">Write the steps testers will follow in <Link className="link" href="/settings?tab=scripts">Settings › Test scripts</Link>.</Empty></div>;
   if (s.me.role === "developer") return <div className="page panel"><Empty icon={<ListChecks size={18} />} title="Testing isn’t part of your role here">Developers see the tickets testers’ notes become. <Link className="link" href="/tickets">Go to Tickets</Link></Empty></div>;
   if (!testerOf(s, testerId)) return <EnsureTester />;
@@ -28,7 +28,7 @@ export default function TestPage() {
 function EnsureTester() {
   const { refresh } = useStore();
   useEffect(() => { post("/api/me/tester", {}).then(() => refresh()).catch(() => {}); }, [refresh]);
-  return <div className="page empty"><Dots /></div>;
+  return <div className="page loading"><Dots /></div>;
 }
 
 function Runner({ s, testerId }: { s: State; testerId: string }) {
@@ -53,20 +53,20 @@ function Runner({ s, testerId }: { s: State; testerId: string }) {
     <div className="page runner">
       <aside className="scripts stack-16">
         <div>
-          <div className="eyebrow" style={{ padding: "0 10px 6px" }}>Your test scripts</div>
+          <div className="eyebrow" style={{ padding: "0 12px 8px" }}>Your test scripts</div>
           {s.scripts.map((x) => {
             const n = x.steps.filter((st) => marks[st.id]).length;
             return (
               <button key={x.id} className={`script-btn ${x.id === scriptId ? "on" : ""}`} onClick={() => setScriptId(x.id)}>
                 <div className="row between"><span className="t">{x.title}</span><span className="small muted">{n}/{x.steps.length}</span></div>
-                <div className="progress" style={{ marginTop: 9 }}><i style={{ width: `${(n / x.steps.length) * 100}%` }} /></div>
+                <div className="progress"><i style={{ width: `${(n / x.steps.length) * 100}%` }} /></div>
               </button>
             );
           })}
         </div>
-        <div className="well" style={{ padding: 12 }}>
-          <div className="row"><Avatar t={tester} size="sm" /><b style={{ fontWeight: 500, fontSize: 13.5 }}>Testing as {tester.name.split(" ")[0]}</b></div>
-          <p className="small muted" style={{ marginTop: 8 }}>{tester.env.browser} · {tester.env.os} · {tester.env.device}. Attached to every note for you — no need to type it.</p>
+        <div className="well">
+          <div className="row"><Avatar t={tester} size="sm" /><b style={{ fontWeight: 500 }}>Testing as {tester.name.split(" ")[0]}</b></div>
+          <p className="small muted" style={{ marginTop: 8 }}>{tester.env.browser} · {tester.env.os} · {tester.env.device}. Attached to every note for you. No need to type it.</p>
         </div>
       </aside>
 
@@ -74,14 +74,14 @@ function Runner({ s, testerId }: { s: State; testerId: string }) {
         <div className="head" style={{ alignItems: "flex-start" }}>
           <div>
             <div className="eyebrow">{script.area}</div>
-            <h1 style={{ marginTop: 6 }}>{script.title}</h1>
+            <h1>{script.title}</h1>
             <p>Follow each step in {s.cycle.product}, then tell us how it went. There are no wrong answers.</p>
           </div>
-          {s.cycle.productUrl && <a className="btn" href={s.cycle.productUrl} target="_blank" rel="noreferrer">Open {s.cycle.product} <ExternalLink size={14} /></a>}
+          {s.cycle.productUrl && <a className="btn head-aside" href={s.cycle.productUrl} target="_blank" rel="noreferrer">Open {s.cycle.product} <ExternalLink size={14} /></a>}
         </div>
-        <div className="row" style={{ marginBottom: 22 }}>
-          <div className="progress grow" style={{ height: 6 }}><i style={{ width: `${(done / script.steps.length) * 100}%` }} /></div>
-          <span className="small muted" style={{ minWidth: 92, textAlign: "right" }}>{done} of {script.steps.length} done</span>
+        <div className="row run-progress">
+          <div className="progress lg grow"><i style={{ width: `${(done / script.steps.length) * 100}%` }} /></div>
+          <span className="small muted">{done} of {script.steps.length} done</span>
         </div>
 
         <div>
@@ -112,9 +112,9 @@ function Runner({ s, testerId }: { s: State; testerId: string }) {
             );
           })}
           {current === null && done === script.steps.length && (
-            <div className="done" style={{ marginLeft: 38 }}>
+            <div className="success inset">
               <span className="tick"><Check size={16} strokeWidth={3} /></span>
-              <div><h3>Script finished — thank you.</h3><p className="small" style={{ marginTop: 4 }}>Everything you sent is with the team. <Link href="/notes" className="link">See what happens to it</Link>.</p></div>
+              <div><h3>Script finished. Thank you.</h3><p className="small" style={{ marginTop: 4 }}>Everything you sent is with the team. <Link href="/notes" className="link">See what happens to it</Link>.</p></div>
             </div>
           )}
         </div>
@@ -131,19 +131,19 @@ function StepCard({ s, script, step, testerId, mark, onWorked, onSent, onNext }:
   const [sent, setSent] = useState<Feedback | null>(null);
   return (
     <div className="scard">
-      <div className="row between">
+      <div className="scard-top">
         <span className="eyebrow">Step {step.n} of {script.steps.length}</span>
-        {mark && !sent && <span className="small muted">You’ve reported on this step — you can add another note.</span>}
+        {mark && !sent && <span className="label">You’ve reported on this step. You can add another note.</span>}
       </div>
       <div className="sact">{step.action}</div>
-      <div className="expect"><CircleCheck size={16} /><span><b style={{ fontWeight: 500, color: "var(--ink)" }}>What should happen: </b>{step.expected}</span></div>
+      <div className="expect"><CircleCheck size={16} /><span><b>What should happen: </b>{step.expected}</span></div>
 
       {sent ? (
         <Sent s={s} f={sent} onNext={onNext} />
       ) : (
         <>
-          <div className="label" style={{ marginTop: 16 }}>How did it go?</div>
-          <div className="choices" style={{ marginTop: 8 }}>
+          <div className="label" style={{ marginTop: 20 }}>How did it go?</div>
+          <div className="choices">
             {CHOICES.map((c) => (
               <button key={c.v} className={`choice ${verdict === c.v ? "on" : ""}`} onClick={() => (c.v === "worked" ? onWorked() : setVerdict(c.v))}>
                 <span className="ic" style={{ background: c.bg, color: c.fg }}>{c.icon}</span>
@@ -216,13 +216,13 @@ function Composer({ s, testerId, scriptId, step, verdict, onSent }: { s: State; 
           <span><Monitor size={13} />{tester.env.browser} · {tester.env.os} · {tester.env.device}</span>
           <span><ListChecks size={13} />Step {step.n}</span>
         </div>
-        <div className="row" style={{ marginTop: 16 }}>
+        <div className="row compose-send">
           <button className="btn primary lg" disabled={sending || text.trim().length < 2} onClick={send}>
             {sending ? <>Sending <Dots /></> : <>Send to the team <Send size={15} /></>}
           </button>
           <span className="small muted">A person reads every note.</span>
         </div>
-        {err && <p className="small" style={{ color: "var(--bug)", marginTop: 8 }}>{err}</p>}
+        {err && <p className="err" role="alert" style={{ marginTop: 8 }}>{err}</p>}
       </div>
 
       <div className="coach" aria-live="polite">
@@ -232,19 +232,19 @@ function Composer({ s, testerId, scriptId, step, verdict, onSent }: { s: State; 
           <span className="spacer" />
           {thinking && <Dots />}
         </div>
-        {!a && !thinking && <p className="small muted" style={{ marginTop: 10 }}>As you type, I’ll say back what I understood, check whether someone already reported it, and ask one quick question if anything’s missing.</p>}
+        {!a && !thinking && <p className="small muted" style={{ marginTop: 12 }}>As you type, I’ll say back what I understood, check whether someone already reported it, and ask one quick question if anything’s missing.</p>}
         {a && (
           <>
             <div className="bubble">
               <div className="label">Here’s what I understood</div>
               {a.summary}
-              <div className="small muted" style={{ marginTop: 6 }}>Sounds like {a.kind === "idea" ? "an idea" : a.kind === "unclear" ? "something’s wrong" : `a ${KIND[a.kind].toLowerCase()}`} · {EVIDENCE[a.evidence].label.toLowerCase()}</div>
+              <div className="small muted" style={{ marginTop: 8 }}>Sounds like {a.kind === "idea" ? "an idea" : a.kind === "unclear" ? "something’s wrong" : `a ${KIND[a.kind].toLowerCase()}`} · {EVIDENCE[a.evidence].label.toLowerCase()}</div>
             </div>
             {a.question && (
               <div className="bubble">
-                <div className="label">One quick question — optional</div>
+                <div className="label">One quick question (optional)</div>
                 {a.question}
-                <div className="row wrap" style={{ marginTop: 9, gap: 6 }}>
+                <div className="row wrap" style={{ marginTop: 8 }}>
                   {a.options.map((o) => <button key={o} className={`chipbtn ${answer === o ? "on" : ""}`} onClick={() => setAnswer(answer === o ? null : o)}>{o}</button>)}
                 </div>
               </div>
@@ -254,12 +254,12 @@ function Composer({ s, testerId, scriptId, step, verdict, onSent }: { s: State; 
                 <div className="label">Others reported something like this</div>
                 {coach!.similar.map((x) => (
                   <div key={x.id} className={`match ${same[x.id] === "yes" ? "on" : ""}`}>
-                    <div style={{ fontSize: 13.5, fontWeight: 500, lineHeight: 1.4 }}>{x.summary}</div>
-                    <div className="row between" style={{ marginTop: 7 }}>
+                    <div className="match-title">{x.summary}</div>
+                    <div className="row between" style={{ marginTop: 8 }}>
                       <span className="small muted">{x.count} {x.count === 1 ? "report" : "reports"}{x.sameStep ? " · same step" : ""}{x.ticketId ? ` · ${x.ticketId}` : ""}</span>
                       <Meter value={x.score} tone={x.score >= 0.8 ? "good" : "warn"} width={48} />
                     </div>
-                    <div className="row" style={{ marginTop: 9, gap: 6 }}>
+                    <div className="row" style={{ marginTop: 8 }}>
                       <button className={`chipbtn ${same[x.id] === "yes" ? "on" : ""}`} onClick={() => pick(x.id, "yes")}>Same as mine</button>
                       <button className={`chipbtn ${same[x.id] === "no" ? "on" : ""}`} onClick={() => pick(x.id, "no")}>Different</button>
                     </div>
@@ -280,16 +280,16 @@ function Sent({ s, f, onNext }: { s: State; f: Feedback; onNext: () => void }) {
   const name = testerOf(s, f.testerId)?.name.split(" ")[0];
   const heard = f.messages.find((m) => m.from === "dumpling")?.text.match(/We heard: “([^”]*)”/)?.[1];
   return (
-    <div className="done">
+    <div className="success">
       <span className="tick"><Check size={16} strokeWidth={3} /></span>
       <div>
-        <h3>Sent — thank you, {name}.</h3>
-        {heard && <p style={{ marginTop: 6 }}>We heard: “{heard}”</p>}
-        <p className="small" style={{ marginTop: 6, color: "var(--ink-2)" }}>
-          {others > 0 ? `You’re not the only one — ${others} other ${others === 1 ? "report says" : "reports say"} the same, so yours helps pin it down. ` : ""}
+        <h3>Sent. Thank you, {name}.</h3>
+        {heard && <p style={{ marginTop: 8 }}>We heard: “{heard}”</p>}
+        <p className="small" style={{ marginTop: 8, color: "var(--ink-2)" }}>
+          {others > 0 ? `You’re not the only one: ${others} other ${others === 1 ? "report says" : "reports say"} the same, so yours helps pin it down. ` : ""}
           A person reads every note, and you’ll see what happens to it in My notes.
         </p>
-        <div className="row" style={{ marginTop: 14 }}>
+        <div className="row wrap" style={{ marginTop: 16 }}>
           <button className="btn primary" onClick={onNext}>Next step <ArrowRight size={15} /></button>
           <Link href="/notes" className="btn ghost">Track it in My notes</Link>
         </div>

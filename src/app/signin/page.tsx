@@ -24,10 +24,10 @@ export default function SignInPage() {
       <form className="stack-16" onSubmit={go}>
         <label className="field"><span className="label">Email</span><input className="input" type="email" autoComplete="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} /></label>
         <label className="field"><span className="label">Password</span><input className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
-        {err && <p className="small" style={{ color: "var(--bug)" }}>{err}</p>}
+        {err && <p className="err" role="alert">{err}</p>}
         <button className="btn primary lg block" disabled={busy || !email || !password}>{busy ? <Dots /> : <>Sign in <ArrowRight size={14} /></>}</button>
       </form>
-      <p className="small muted" style={{ textAlign: "center" }}>New here? <Link className="link" href="/signup">Create an account</Link> · or <Link className="link" href="/">try the chalk demo</Link></p>
+      <p className="small muted auth-foot">New here? <Link className="link" href="/signup">Create an account</Link> · or <Link className="link" href="/">try the chalk demo</Link></p>
     </AuthFrame>
   );
 }

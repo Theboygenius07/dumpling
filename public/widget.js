@@ -28,20 +28,19 @@
     '<style>' +
     ':host{all:initial}*{box-sizing:border-box;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}' +
     '.wrap{position:' + (target ? "absolute;right:16px;bottom:16px" : "relative") + ';display:flex;flex-direction:column;align-items:flex-end;gap:10px;pointer-events:auto}' +
-    '.fab{display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 14px;border:0;border-radius:18px;background:#1b1c20;color:#fff;font-size:13px;font-weight:500;cursor:pointer;box-shadow:0 4px 14px rgba(16,17,20,.22)}' +
+    '.fab{display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 14px;border:0;border-radius:8px;background:#1b1c20;color:#fff;font-size:13px;font-weight:500;cursor:pointer;box-shadow:0 4px 14px rgba(16,17,20,.22)}' +
     '.fab:hover{background:#2b2c33}' +
-    '.card{width:320px;padding:14px;border-radius:12px;background:#fff;color:#1b1c20;box-shadow:0 0 0 1px rgba(16,17,20,.08),0 16px 40px -12px rgba(16,17,20,.28);animation:pop .16s cubic-bezier(.2,.8,.2,1)}' +
-    '@keyframes pop{from{opacity:0;transform:translateY(6px) scale(.98)}}' +
+    '.card{width:320px;padding:14px;border-radius:12px;background:#fff;color:#1b1c20;box-shadow:0 0 0 1px rgba(16,17,20,.08),0 16px 40px -12px rgba(16,17,20,.28)}' +
     '.top{display:flex;align-items:center;justify-content:space-between;font-size:13.5px;font-weight:600}' +
     '.x{border:0;background:none;color:#8b8d97;font-size:18px;line-height:1;cursor:pointer;padding:2px 4px;border-radius:6px}.x:hover{background:#f2f2f4}' +
     '.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:0;margin-top:10px;padding:2px;border-radius:8px;background:#f2f2f4}' +
     '.seg button{height:26px;border:0;border-radius:6px;background:transparent;font-size:12.5px;font-weight:500;color:#5d5f69;cursor:pointer}' +
     '.seg button.on{background:#fff;color:#1b1c20;box-shadow:0 0 0 1px #dedee3,0 1px 2px rgba(16,17,20,.06)}' +
-    'textarea,input{width:100%;margin-top:8px;border:0;border-radius:7px;padding:8px 10px;font-size:13px;line-height:1.45;color:#1b1c20;box-shadow:inset 0 0 0 1px #dedee3;outline:none;resize:none}' +
-    'textarea{height:96px}textarea:focus,input:focus{box-shadow:inset 0 0 0 1px #ea6a32,0 0 0 3px rgba(234,106,50,.16)}' +
+    'textarea,input{width:100%;margin-top:8px;border:0;border-radius:8px;padding:8px 10px;font-size:13px;line-height:1.45;color:#1b1c20;box-shadow:inset 0 0 0 1px #dedee3;outline:none;resize:none}' +
+    'textarea{height:96px}textarea:focus,input:focus{box-shadow:inset 0 0 0 1px #ea6a32}' +
     '.foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px}' +
     '.att{font-size:11.5px;color:#8b8d97;line-height:1.35}' +
-    '.send{height:30px;padding:0 12px;border:0;border-radius:7px;background:#ea6a32;color:#fff;font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap}' +
+    '.send{height:30px;padding:0 12px;border:0;border-radius:8px;background:#ea6a32;color:#fff;font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap}' +
     '.send:disabled{opacity:.5;cursor:default}' +
     '.ok{display:flex;gap:10px;align-items:flex-start;margin-top:10px;font-size:13px;line-height:1.5;color:#5d5f69}' +
     '.tick{display:grid;place-items:center;width:22px;height:22px;flex:none;border-radius:50%;background:#4cb782;color:#fff;font-size:13px}' +
@@ -81,14 +80,14 @@
         body: JSON.stringify({ key: key, text: ta.value, kind: kind, name: name.value, page: location.href, userAgent: navigator.userAgent, errors: errors }),
       }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.message || "That didn’t send."); return j; }); })
         .then(function (j) { done(j.message); })
-        .catch(function (e) { err.textContent = e.message || "That didn’t send — try again."; err.hidden = false; send.disabled = false; send.textContent = "Send"; });
+        .catch(function (e) { err.textContent = e.message || "That didn’t send. Try again."; err.hidden = false; send.disabled = false; send.textContent = "Send"; });
     };
     setTimeout(function () { ta.focus(); }, 30);
   }
 
   function done(msg) {
     card.innerHTML = '<div class="top"><span>Sent</span><button class="x" aria-label="Close">×</button></div>' +
-      '<div class="ok"><span class="tick">✓</span><span>' + esc(msg || "Thanks — a person on the team reads every note.") + "</span></div>";
+      '<div class="ok"><span class="tick">✓</span><span>' + esc(msg || "Thanks. A person on the team reads every note.") + "</span></div>";
     card.querySelector(".x").onclick = close;
   }
   function open() { kind = "problem"; form(); card.hidden = false; fab.setAttribute("aria-expanded", "true"); }

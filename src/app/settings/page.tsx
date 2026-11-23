@@ -15,18 +15,18 @@ export default function SettingsPage() {
     const t = new URLSearchParams(location.search).get("tab");
     if (TABS.includes(t as Tab)) setTab(t as Tab);
   }, []);
-  if (!s) return <div className="page empty"><Dots /></div>;
+  if (!s) return <div className="page loading"><Dots /></div>;
   const go = (t: Tab) => { setTab(t); history.replaceState(null, "", `/settings?tab=${t}`); };
 
   return (
-    <div className="page" style={{ maxWidth: 820 }}>
+    <div className="page w-md">
       <div className="head">
         <div>
           <h1>Settings</h1>
           <p>Everything about the {s.cycle.product} workspace: the product, the people testing it, the scripts they run and where tickets go.</p>
         </div>
       </div>
-      <div className="seg" style={{ maxWidth: 560, marginBottom: 18 }} role="tablist">
+      <div className="seg tabs" role="tablist">
         <button role="tab" aria-selected={tab === "workspace"} className={tab === "workspace" ? "on" : ""} onClick={() => go("workspace")}><Settings2 size={13} />Workspace</button>
         <button role="tab" aria-selected={tab === "people"} className={tab === "people" ? "on" : ""} onClick={() => go("people")}><Users size={13} />People</button>
         <button role="tab" aria-selected={tab === "scripts"} className={tab === "scripts" ? "on" : ""} onClick={() => go("scripts")}><ListChecks size={13} />Test scripts · {s.scripts.length}</button>
@@ -58,10 +58,10 @@ function WorkspaceTab({ s }: { s: State }) {
         <label className="field"><span className="label">Test cycle</span><input className="input" value={f.name} onChange={set("name")} /></label>
         <label className="field"><span className="label">UAT manager</span><input className="input" value={f.manager} onChange={set("manager")} /></label>
       </div>
-      <div className="well small" style={{ padding: "10px 12px", color: "var(--text-2)" }}>
+      <div className="well small" style={{ color: "var(--text-2)" }}>
         Dumpling reads notes as feedback on <b style={{ color: "var(--text)", fontWeight: 500 }}>{f.product || "your product"}{f.productAbout ? `, ${f.productAbout}` : ""}</b>. The next ticket will be <b style={{ color: "var(--text)", fontWeight: 500 }}>{prefix}-{s.nextTicket}</b>.
       </div>
-      <div className="row" style={{ justifyContent: "flex-end" }}>
+      <div className="row end">
         <button className="btn primary" disabled={busy || !f.product.trim()} onClick={async () => {
           setBusy(true);
           try { await post("/api/workspace", f); await refresh(); toast("Workspace saved."); } catch (e) { toast((e as Error).message); } finally { setBusy(false); }
@@ -93,7 +93,7 @@ function PeopleTab({ s }: { s: State }) {
     try {
       const r = await post<{ joined?: boolean; token?: string }>("/api/members", body);
       await load(); await refresh();
-      if (r.token) { await navigator.clipboard.writeText(link(r.token)).catch(() => {}); toast("Invitation link copied — send it to them."); }
+      if (r.token) { await navigator.clipboard.writeText(link(r.token)).catch(() => {}); toast("Invitation link copied. Send it to them."); }
       else if (done) toast(done);
       return true;
     } catch (e) { toast((e as Error).message); return false; } finally { setBusy(false); }
@@ -102,9 +102,9 @@ function PeopleTab({ s }: { s: State }) {
   return (
     <div className="stack-16">
       <div className="panel">
-        <div className="lhead" style={{ borderRadius: "10px 10px 0 0" }}><Users size={13} />Members<span className="muted" style={{ fontWeight: 400 }}>{members.length}</span><span className="spacer" /><span className="small muted" style={{ fontWeight: 400 }}>Managers decide · testers test · developers fix</span></div>
+        <div className="lhead"><Users size={13} />Members<span className="n">{members.length}</span><span className="aside">Managers decide · testers test · developers fix</span></div>
         {members.map((m) => (
-          <div key={m.id} className="src-row" style={{ gridTemplateColumns: "28px 1fr 150px auto" }}>
+          <div key={m.id} className="src-row member">
             <Avatar t={m} />
             <div style={{ minWidth: 0 }}><div style={{ fontWeight: 500 }}>{m.name}{m.you && <span className="muted" style={{ fontWeight: 400 }}> · you</span>}</div><div className="small muted clip">{m.email}</div></div>
             <select className="select" value={m.role} disabled={busy || m.you} onChange={(e) => act({ action: "role", userId: m.id, role: e.target.value }, `${m.name} is now a ${e.target.value}.`)} aria-label={`Role for ${m.name}`}>
@@ -114,18 +114,18 @@ function PeopleTab({ s }: { s: State }) {
           </div>
         ))}
         {invites.map((i) => (
-          <div key={i.token} className="src-row" style={{ gridTemplateColumns: "28px 1fr 150px auto" }}>
-            <span className="avatar" style={{ background: "var(--raise)", color: "var(--text-3)" }}><UserPlus size={13} /></span>
+          <div key={i.token} className="src-row member">
+            <span className="avatar ph-ic"><UserPlus size={13} /></span>
             <div style={{ minWidth: 0 }}><div style={{ fontWeight: 500 }}>{i.email}</div><div className="small muted">Invited as {i.role} · waiting for them to sign up</div></div>
             <button className="btn sm" onClick={async () => { await navigator.clipboard.writeText(link(i.token)); toast("Invitation link copied."); }}>Copy link</button>
             <button className="icon-btn" disabled={busy} title="Withdraw invitation" onClick={() => act({ action: "revoke", token: i.token }, "Invitation withdrawn.")} aria-label="Withdraw invitation"><Trash2 size={14} /></button>
           </div>
         ))}
-        <div className="src-row" style={{ gridTemplateColumns: "28px 1fr 150px auto" }}>
-          <span className="avatar" style={{ background: "var(--raise)", color: "var(--text-2)" }}><UserPlus size={13} /></span>
-          <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Invite by email" />
+        <div className="src-row member">
+          <span className="avatar ph-ic"><UserPlus size={13} /></span>
+          <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Invite by email" aria-label="Invite by email" />
           <select className="select" value={role} onChange={(e) => setRole(e.target.value as MemberRow["role"])} aria-label="Role"><option value="tester">Tester</option><option value="developer">Developer</option><option value="manager">Manager</option></select>
-          <button className="btn primary sm" disabled={busy || !email.includes("@")} onClick={async () => { if (await act({ action: "invite", email, role }, "They already had an account — they’re in.")) setEmail(""); }}>Invite</button>
+          <button className="btn primary" disabled={busy || !email.includes("@")} onClick={async () => { if (await act({ action: "invite", email, role }, "They already had an account. They’re in.")) setEmail(""); }}>Invite</button>
         </div>
       </div>
       <p className="small muted">People who already have an account join straight away. Everyone else gets a link to sign up; the invitation is tied to their email.</p>
@@ -148,21 +148,21 @@ function SampleTesters({ s }: { s: State }) {
   }
   return (
     <div className="panel">
-      <div className="lhead" style={{ borderRadius: "10px 10px 0 0" }}><Users size={13} />Sample testers (demo)<span className="muted" style={{ fontWeight: 400 }}>{samples.length}</span></div>
+      <div className="lhead"><Users size={13} />Sample testers (demo)<span className="n">{samples.length}</span></div>
       {samples.map((t) => (
-        <div key={t.id} className="src-row" style={{ gridTemplateColumns: "28px 1fr auto auto" }}>
+        <div key={t.id} className="src-row tester">
           <Avatar t={t} />
           <div style={{ minWidth: 0 }}><div style={{ fontWeight: 500 }}>{t.name}</div><div className="small muted clip">{t.env.browser} · {t.env.os} · {t.env.device}</div></div>
           <span className="small muted">{notes(t.id)} {notes(t.id) === 1 ? "note" : "notes"}</span>
           <button className="icon-btn" disabled={busy || notes(t.id) > 0} title={notes(t.id) ? "They’ve sent notes, so they stay on the record" : "Remove"} onClick={() => act({ action: "remove", id: t.id }, `${t.name} removed.`)} aria-label={`Remove ${t.name}`}><Trash2 size={14} /></button>
         </div>
       ))}
-      <div className="src-row" style={{ gridTemplateColumns: "1fr 1fr 1fr 1fr auto" }}>
-        <input className="input" value={f.name} onChange={set("name")} placeholder="Name" />
-        <input className="input" value={f.browser} onChange={set("browser")} placeholder="Browser" />
-        <input className="input" value={f.os} onChange={set("os")} placeholder="OS" />
-        <input className="input" value={f.device} onChange={set("device")} placeholder="Device" />
-        <button className="btn sm" disabled={busy || !f.name.trim()} onClick={async () => { if (await act({ action: "add", ...f }, `${f.name} added.`)) setF({ name: "", browser: "", os: "", device: "" }); }}>Add</button>
+      <div className="src-row add-tester">
+        <input className="input" value={f.name} onChange={set("name")} placeholder="Name" aria-label="Name" />
+        <input className="input" value={f.browser} onChange={set("browser")} placeholder="Browser" aria-label="Browser" />
+        <input className="input" value={f.os} onChange={set("os")} placeholder="OS" aria-label="OS" />
+        <input className="input" value={f.device} onChange={set("device")} placeholder="Device" aria-label="Device" />
+        <button className="btn" disabled={busy || !f.name.trim()} onClick={async () => { if (await act({ action: "add", ...f }, `${f.name} added.`)) setF({ name: "", browser: "", os: "", device: "" }); }}>Add</button>
       </div>
     </div>
   );
@@ -182,33 +182,33 @@ function ScriptsTab({ s }: { s: State }) {
       {!list.length && <div className="panel"><Empty icon={<ListChecks size={18} />} title="No test scripts yet">A script is what testers follow: a few steps, each with what should happen. Add one below.</Empty></div>}
       {list.map((x, i) => (
         <div key={x.id ?? `new-${i}`} className="panel pad stack">
-          <div className="grid-2" style={{ gridTemplateColumns: "1fr 200px" }}>
+          <div className="grid-script">
             <label className="field"><span className="label">Script</span><input className="input" value={x.title} onChange={(e) => edit(i, { title: e.target.value })} placeholder="Sign up and create a project" /></label>
             <label className="field"><span className="label">Area</span><input className="input" value={x.area} onChange={(e) => edit(i, { area: e.target.value })} placeholder="Onboarding" /></label>
           </div>
           <div className="stack-6">
             {x.steps.map((st, k) => (
-              <div key={st.id ?? `s-${k}`} className="row" style={{ alignItems: "flex-start", gap: 8 }}>
-                <span className="snum" style={{ marginTop: 5 }}>{k + 1}</span>
-                <input className="input" value={st.action} onChange={(e) => editStep(i, k, { action: e.target.value })} placeholder="What the tester does" />
-                <input className="input" value={st.expected} onChange={(e) => editStep(i, k, { expected: e.target.value })} placeholder="What should happen" />
-                <button className="icon-btn" style={{ marginTop: 2 }} onClick={() => edit(i, { steps: x.steps.filter((_, j) => j !== k) })} aria-label="Remove step"><Trash2 size={14} /></button>
+              <div key={st.id ?? `s-${k}`} className="step-edit">
+                <span className="snum">{k + 1}</span>
+                <input className="input" value={st.action} onChange={(e) => editStep(i, k, { action: e.target.value })} placeholder="What the tester does" aria-label={`Step ${k + 1}: what the tester does`} />
+                <input className="input" value={st.expected} onChange={(e) => editStep(i, k, { expected: e.target.value })} placeholder="What should happen" aria-label={`Step ${k + 1}: what should happen`} />
+                <button className="icon-btn" onClick={() => edit(i, { steps: x.steps.filter((_, j) => j !== k) })} aria-label="Remove step"><Trash2 size={14} /></button>
               </div>
             ))}
           </div>
-          <div className="row">
+          <div className="row wrap">
             <button className="btn sm" onClick={() => edit(i, { steps: [...x.steps, { action: "", expected: "" }] })}><Plus size={13} />Add step</button>
             <span className="spacer" />
             <button className="btn ghost sm" onClick={() => setList(list.filter((_, j) => j !== i))}><Trash2 size={13} />Remove script</button>
           </div>
         </div>
       ))}
-      <div className="row">
+      <div className="row wrap">
         <button className="btn" onClick={() => setList([...list, { title: "", area: "", steps: [{ action: "", expected: "" }] }])}><Plus size={14} />Add a script</button>
         <span className="spacer" />
         <button className="btn primary" disabled={busy} onClick={async () => {
           setBusy(true);
-          try { await post("/api/scripts", { scripts: list }); await refresh(); toast("Scripts saved — testers see them now."); } catch (e) { toast((e as Error).message); } finally { setBusy(false); }
+          try { await post("/api/scripts", { scripts: list }); await refresh(); toast("Scripts saved. Testers see them now."); } catch (e) { toast((e as Error).message); } finally { setBusy(false); }
         }}>{busy ? <Dots /> : <Check size={14} />}Save scripts</button>
       </div>
     </div>
@@ -235,7 +235,7 @@ function IntegrationsTab() {
   const [pub, setPub] = useState<Pub | null>(null);
   const load = async () => setPub(await fetch("/api/integrations").then((r) => (r.ok ? r.json() : null)).catch(() => null));
   useEffect(() => { load(); }, []);
-  if (!pub) return <div className="panel pad"><Dots /></div>;
+  if (!pub) return <div className="panel loading"><Dots /></div>;
   return (
     <div className="stack-16">
       <Connector target="github" title="GitHub" blurb="Each approved ticket becomes an issue, labelled uat and its severity." connected={pub.github && `Issues go to ${pub.github.repo}`} fields={GITHUB_FIELDS} onDone={load} />
@@ -270,29 +270,29 @@ function Connector({ target, title, blurb, connected, fields, onDone }: { target
 
   return (
     <div className="panel">
-      <div className="src-row" style={{ gridTemplateColumns: "1fr auto" }}>
+      <div className="src-row connector">
         <div style={{ minWidth: 0 }}>
-          <div className="row" style={{ gap: 8 }}><b style={{ fontWeight: 500 }}>{title}</b>{connected ? <span className="pill" style={{ color: "var(--good)" }}><Check size={11} />Connected</span> : <span className="pill">Not connected</span>}</div>
-          <div className="small muted" style={{ marginTop: 2 }}>{connected ?? blurb}</div>
+          <div className="src-name"><b style={{ fontWeight: 500 }}>{title}</b>{connected ? <span className="pill sm good"><Check size={11} />Connected</span> : <span className="pill sm">Not connected</span>}</div>
+          <div className="small muted" style={{ marginTop: 4 }}>{connected ?? blurb}</div>
         </div>
-        <div className="row" style={{ gap: 6 }}>
+        <div className="row wrap">
           {connected && <button className="btn sm" disabled={!!busy} onClick={() => confirm(`Disconnect ${title}? Tickets already sent stay where they are.`) && act("remove")}>{busy === "remove" ? <Dots /> : "Disconnect"}</button>}
-          <button className={`btn sm ${connected ? "" : "primary"}`} onClick={() => { setOpen(!open); setMsg(null); }}>{open ? "Cancel" : connected ? "Change" : `Connect ${title}`}</button>
+          <button className={`btn sm ${connected ? "" : "primary"}`} aria-expanded={open} onClick={() => { setOpen(!open); setMsg(null); }}>{open ? "Cancel" : connected ? "Change" : `Connect ${title}`}</button>
         </div>
       </div>
       {open && (
-        <div className="pad stack-16" style={{ borderTop: "1px solid var(--border)" }}>
+        <div className="connector-form stack-16">
           <div className="grid-2">
             {fields.map((x) => (
               <label key={x.k} className="field" style={x.help ? { gridColumn: "1 / -1" } : undefined}>
                 <span className="label">{x.label}</span>
                 <input className="input" type={x.secret ? "password" : "text"} autoComplete="off" spellCheck={false} value={f[x.k] ?? ""} placeholder={x.placeholder} onChange={(e) => setF({ ...f, [x.k]: e.target.value })} />
-                {x.help && <span className="small muted">{x.help}</span>}
+                {x.help && <span className="small muted help">{x.help}</span>}
               </label>
             ))}
           </div>
-          {msg && <div className="well small" role="status" style={{ padding: "8px 12px", color: msg.ok ? "var(--good)" : "var(--bug)" }}>{msg.text}</div>}
-          <div className="row" style={{ justifyContent: "flex-end", gap: 8 }}>
+          {msg && <div className="well small" role="status" style={{ color: msg.ok ? "var(--good)" : "var(--bug)" }}>{msg.text}</div>}
+          <div className="row end">
             <button className="btn" disabled={!filled || !!busy} onClick={() => act("test")}>{busy === "test" ? <Dots /> : "Test"}</button>
             <button className="btn primary" disabled={!filled || !!busy} onClick={() => act("save")}>{busy === "save" ? <Dots /> : <Check size={14} />}Save</button>
           </div>

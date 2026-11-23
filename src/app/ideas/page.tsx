@@ -5,7 +5,7 @@ import { Avatar, Dots, Empty, fbOf, first, testerOf, useStore } from "../ui";
 
 export default function IdeasPage() {
   const { s } = useStore();
-  if (!s) return <div className="page empty"><Dots /></div>;
+  if (!s) return <div className="page loading"><Dots /></div>;
   const themes = s.groups
     .filter((g) => g.status === "idea" || (g.status === "open" && fbOf(s, g.memberIds[0]!)?.analysis?.kind === "idea"))
     .map((g) => ({ g, members: g.memberIds.map((id) => fbOf(s, id)!).filter(Boolean) }))
@@ -24,22 +24,22 @@ export default function IdeasPage() {
       ) : (
         <div className="grid-3">
           {themes.map(({ g, members }) => (
-            <div key={g.id} className="panel pad stack" style={{ display: "flex", flexDirection: "column" }}>
+            <div key={g.id} className="panel pad stack idea-card">
               <div className="row between">
                 <span className={`pill ${g.status === "idea" ? "idea" : "warn"}`}>{g.status === "idea" ? "In the backlog" : "Waiting for review"}</span>
                 <span className="small muted">{members.length} {members.length === 1 ? "tester" : "testers"}</span>
               </div>
-              <h3 style={{ fontSize: 18 }}>{g.title}</h3>
-              <div className="progress" style={{ height: 6 }}><i style={{ width: `${(members.length / most) * 100}%`, background: "var(--peri)" }} /></div>
-              <div className="stack" style={{ flex: 1 }}>
+              <h3>{g.title}</h3>
+              <div className="progress lg"><i style={{ width: `${(members.length / most) * 100}%`, background: "var(--peri)" }} /></div>
+              <div className="stack">
                 {members.map((f) => (
-                  <div key={f.id} className="row" style={{ alignItems: "flex-start", gap: 10 }}>
+                  <div key={f.id} className="row" style={{ alignItems: "flex-start" }}>
                     <Avatar t={testerOf(s, f.testerId)} size="sm" />
                     <div className="grow small"><span className="muted">{first(testerOf(s, f.testerId))}:</span> {f.text}</div>
                   </div>
                 ))}
               </div>
-              {g.status !== "idea" && <Link className="btn sm" href="/review" style={{ alignSelf: "flex-start" }}>Review it</Link>}
+              {g.status !== "idea" && <Link className="btn sm" href="/review">Review it</Link>}
             </div>
           ))}
         </div>

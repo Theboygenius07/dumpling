@@ -30,10 +30,10 @@ export default function SignUpPage() {
         <label className="field"><span className="label">Your name</span><input className="input" autoComplete="name" autoFocus value={f.name} onChange={set("name")} /></label>
         <label className="field"><span className="label">Email</span><input className="input" type="email" autoComplete="email" value={f.email} onChange={set("email")} readOnly={!!invite} /></label>
         <label className="field"><span className="label">Password</span><input className="input" type="password" autoComplete="new-password" value={f.password} onChange={set("password")} placeholder="At least 8 characters" /></label>
-        {err && <p className="small" style={{ color: "var(--bug)" }}>{err}</p>}
+        {err && <p className="err" role="alert">{err}</p>}
         <button className="btn primary lg block" disabled={busy || !f.name || !f.email || f.password.length < 8}>{busy ? <Dots /> : <>Create account <ArrowRight size={14} /></>}</button>
       </form>
-      <p className="small muted" style={{ textAlign: "center" }}>Already have one? <Link className="link" href="/signin">Sign in</Link></p>
+      <p className="small muted auth-foot">Already have one? <Link className="link" href="/signin">Sign in</Link></p>
     </AuthFrame>
   );
 }

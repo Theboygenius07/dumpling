@@ -147,7 +147,7 @@ export default function VoicePage() {
             </span>
           </div>
           {err && <p className="small" style={{ color: "var(--bug)", marginTop: 10 }}>{err}</p>}
-          {all && <div className="done" style={{ marginTop: 26 }}><span className="tick">✓</span><div><b>All {SCENES.length} lines recorded.</b><p className="small" style={{ marginTop: 3 }}>Tell Claude “done” — it’ll time the film to your voice and render the 4K video. You can still redo any line first.</p></div></div>}
+          {all && <div className="success" style={{ marginTop: 26 }}><span className="tick">✓</span><div><b>All {SCENES.length} lines recorded.</b><p className="small" style={{ marginTop: 3 }}>Tell Claude “done” — it’ll time the film to your voice and render the 4K video. You can still redo any line first.</p></div></div>}
         </div>
       </main>
 

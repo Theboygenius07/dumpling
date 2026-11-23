@@ -17,7 +17,7 @@ export default function NewWorkspacePage() {
     try {
       await post("/api/workspaces", f);
       await refresh();
-      toast(`${f.product} is ready — add your testers next.`);
+      toast(`${f.product} is ready. Add your testers next.`);
       router.push("/settings?tab=people");
     } catch (e) {
       toast((e as Error).message);
@@ -26,7 +26,7 @@ export default function NewWorkspacePage() {
   }
 
   return (
-    <div className="page" style={{ maxWidth: 680 }}>
+    <div className="page w-sm">
       <div className="head">
         <div>
           <h1>New workspace</h1>
@@ -44,10 +44,10 @@ export default function NewWorkspacePage() {
           <label className="field"><span className="label">First test cycle</span><input className="input" value={f.name} onChange={set("name")} placeholder={`${f.product || "Product"} · UAT cycle 1`} /></label>
           <label className="field"><span className="label">Your name (UAT manager)</span><input className="input" value={f.manager} onChange={set("manager")} placeholder="Shay" /></label>
         </div>
-        <div className="well small" style={{ padding: "10px 12px", color: "var(--text-2)" }}>
+        <div className="well small" style={{ color: "var(--text-2)" }}>
           Next: add your testers, write a test script, and connect your app. Tickets will be numbered <b style={{ color: "var(--text)", fontWeight: 500 }}>{prefix}-1</b>, <b style={{ color: "var(--text)", fontWeight: 500 }}>{prefix}-2</b>…
         </div>
-        <div className="row" style={{ justifyContent: "flex-end" }}>
+        <div className="row end">
           <button className="btn ghost" onClick={() => router.back()}>Cancel</button>
           <button className="btn primary" disabled={busy || !f.product.trim()} onClick={create}>{busy ? <Dots /> : null}Create workspace <ArrowRight size={14} /></button>
         </div>
