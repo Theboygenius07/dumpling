@@ -27,9 +27,27 @@ export async function seal(plain: string): Promise<string> {
   return [iv, c.getAuthTag(), body].map((b) => b.toString("base64url")).join(".");
 }
 
-export async function open(sealed: string): Promise<string> {
+// A host that adds DUMPLING_SECRET later still has tokens sealed with the
+// generated key it used before; those keep opening with that key.
+async function earlierKey(): Promise<Buffer | null> {
+  if (!process.env.DUMPLING_SECRET) return null;
+  const saved = await db().get<{ secret: string }>("config", "secret");
+  return saved?.secret ? createHash("sha256").update(saved.secret).digest() : null;
+}
+
+function openWith(k: Buffer, sealed: string): string {
   const [iv, tag, body] = sealed.split(".").map((x) => Buffer.from(x, "base64url"));
-  const d = createDecipheriv("aes-256-gcm", await keyOf(), iv!);
+  const d = createDecipheriv("aes-256-gcm", k, iv!);
   d.setAuthTag(tag!);
   return Buffer.concat([d.update(body!), d.final()]).toString("utf8");
+}
+
+export async function open(sealed: string): Promise<string> {
+  try {
+    return openWith(await keyOf(), sealed);
+  } catch (e) {
+    const k = await earlierKey();
+    if (!k) throw e;
+    return openWith(k, sealed);
+  }
 }
