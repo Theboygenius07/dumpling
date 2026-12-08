@@ -1,75 +1,5 @@
-/* The marketing site's other pages: pricing, terms and privacy. Same blueprint
+/* The marketing site's other pages: terms and privacy. Same blueprint
    as site.css (bands, rails, "+" ticks, mono labels), same theme tokens. */
-
-/* ============ pricing ============ */
-.pr-hero > .site-wrap { display: flex; flex-direction: column; align-items: center; padding-top: 104px; padding-bottom: 72px; text-align: center; }
-.pr-hero h1 { margin-top: 24px; font: 650 clamp(46px, 7vw, 88px)/0.98 var(--display); letter-spacing: -0.048em; text-wrap: balance; }
-.pr-hero .lede { max-width: 520px; margin-top: 24px; }
-
-.pr-toggle { display: inline-grid; grid-auto-flow: column; gap: 2px; margin-top: 36px; padding: 2px; border-radius: var(--r-md); background: var(--sub); box-shadow: inset 0 0 0 1px var(--border-2); }
-.pr-toggle button { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-2); font: 500 14px var(--font); white-space: nowrap; transition: color 120ms, background 120ms; }
-.pr-toggle button:hover { color: var(--text); }
-.pr-toggle button.on { background: var(--chip-on); color: var(--text); box-shadow: var(--chip-on-shadow); }
-.pr-toggle button span { font: 500 11px var(--mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--accent-2); }
-
-/* four plans, four cells; the one most teams pick gets a chilli rule on top */
-.pr-cards-band > .site-wrap { padding: 0; }
-.pr-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.pr-card { position: relative; display: flex; flex-direction: column; padding: 28px 28px 36px; }
-.pr-card + .pr-card { border-left: 1px solid var(--border-2); }
-.pr-card.pick { background: var(--sub); }
-.pr-card.pick::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--accent); }
-.pr-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; }
-.pr-card h2 { font: 650 22px/1.2 var(--display); letter-spacing: -0.03em; }
-.pr-tag { display: inline-flex; align-items: center; height: 22px; padding: 0 6px; border-radius: var(--r-xs); background: var(--accent-soft); font: 500 10.5px var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent-2); white-space: nowrap; }
-.pr-blurb { margin-top: 8px; min-height: 3em; font-size: 14px; line-height: 1.5; color: var(--text-2); text-wrap: pretty; }
-.pr-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin-top: 24px; }
-.pr-price b { font: 600 44px/1 var(--display); letter-spacing: -0.045em; font-variant-numeric: tabular-nums; color: var(--text); }
-.pr-price > span { font-size: 14px; color: var(--text-2); }
-.pr-price .pr-from { font-size: 14px; }
-.pr-price small { flex-basis: 100%; min-height: 2.9em; margin-top: 8px; font-size: 13px; line-height: 1.45; color: var(--text-3); }
-.pr-cta { width: 100%; margin-top: 20px; }
-.pr-feats { margin: 24px 0 0; padding: 20px 0 0; list-style: none; display: grid; gap: 12px; border-top: 1px solid var(--border-2); }
-.pr-feats li { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 10px; font-size: 14px; line-height: 1.5; color: var(--text); }
-.pr-feats svg { margin-top: 3px; color: var(--accent); }
-
-.pr-compare > .site-wrap { padding-top: 88px; padding-bottom: 72px; }
-.pr-compare h2, .pr-faq h2 { margin-top: 20px; font: 650 clamp(32px, 4vw, 48px)/1.02 var(--display); letter-spacing: -0.045em; }
-.pr-table { width: 100%; margin-top: 40px; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 14px; }
-.pr-table thead th { position: sticky; top: 60px; z-index: 2; padding: 16px; background: var(--bg); border-bottom: 1px solid var(--border-3); text-align: left; vertical-align: bottom; font-weight: 400; }
-.pr-table thead th:first-child { width: 32%; padding-left: 0; }
-.pr-table thead b { display: block; font: 650 17px/1.25 var(--display); letter-spacing: -0.025em; color: var(--text); }
-.pr-table thead span { display: block; margin-top: 2px; font-size: 13px; color: var(--text-3); }
-.pr-table tbody th { padding: 14px 16px 14px 0; border-bottom: 1px solid var(--border); text-align: left; font-weight: 400; color: var(--text-2); }
-.pr-table td { padding: 14px 16px; border-bottom: 1px solid var(--border); color: var(--text); font-variant-numeric: tabular-nums; }
-.pr-yes { display: block; color: var(--accent); }
-.pr-no { display: block; color: var(--border-3); }
-.pr-stack { display: none; }
-
-.pr-faq > .site-wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 40px; padding-top: 88px; padding-bottom: 88px; }
-.pr-faq-list { border-top: 1px solid var(--border-2); }
-.pr-faq details { border-bottom: 1px solid var(--border-2); }
-.pr-faq summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; padding: 16px 0; list-style: none; cursor: pointer; font-size: 16px; font-weight: 500; letter-spacing: -0.011em; color: var(--text); }
-.pr-faq summary::-webkit-details-marker { display: none; }
-.pr-faq summary::after { content: "+"; flex: none; width: 20px; font: 400 20px/1 var(--mono); color: var(--text-3); text-align: center; transition: transform 160ms; }
-.pr-faq details[open] summary::after { transform: rotate(45deg); }
-.pr-faq summary:hover::after { color: var(--text); }
-.pr-faq details p { max-width: 640px; padding: 0 36px 24px 0; font-size: 15px; line-height: 1.65; color: var(--text-2); text-wrap: pretty; }
-
-/* ============ the home page's plan strip ============ */
-.site-plans > .site-wrap { padding: 0; }
-.site-plans-head { padding: 88px 56px 56px; }
-.site-plans-head h2 { margin-top: 20px; font: 650 clamp(32px, 4vw, 52px)/1.02 var(--display); letter-spacing: -0.045em; }
-.site-plans-head .lede { max-width: 560px; margin-top: 20px; }
-.site-plan-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--border-2); border-bottom: 1px solid var(--border-2); }
-.site-plan-col { display: flex; flex-direction: column; gap: 8px; padding: 28px 28px 36px; transition: background 200ms; }
-.site-plan-col + .site-plan-col { border-left: 1px solid var(--border-2); }
-.site-plan-col:hover { background: var(--sub); }
-.site-plan-col b { font: 500 11.5px/1.6 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-3); }
-.site-plan-price { margin-top: 4px; font: 600 36px/1.05 var(--display); letter-spacing: -0.045em; color: var(--text); font-variant-numeric: tabular-nums; }
-.site-plan-price small { font: 400 14px var(--font); letter-spacing: 0; color: var(--text-3); }
-.site-plan-col > span:last-child { margin-top: 4px; font-size: 15px; line-height: 1.55; color: var(--text-2); text-wrap: pretty; }
-.site-plans-foot { padding: 12px 56px 16px; }
 
 /* ============ terms and privacy ============ */
 .legal-band > .site-wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 680px) minmax(0, 0.4fr); gap: 40px; padding-top: 96px; padding-bottom: 120px; }
@@ -90,42 +20,11 @@
 
 /* ============ smaller screens ============ */
 @media (max-width: 1100px) {
-  .pr-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .pr-card:nth-child(3) { border-left: 0; }
-  .pr-card:nth-child(n + 3) { border-top: 1px solid var(--border-2); }
-  .site-plan-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .site-plan-col:nth-child(3) { border-left: 0; }
-  .site-plan-col:nth-child(n + 3) { border-top: 1px solid var(--border-2); }
   .legal-band > .site-wrap { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .legal-side { display: none; }
 }
 
 @media (max-width: 860px) {
-  .pr-hero > .site-wrap { padding-top: 56px; padding-bottom: 48px; }
-  .pr-hero h1 { margin-top: 16px; font-size: clamp(40px, 11.5vw, 56px); }
-  .pr-hero .lede { margin-top: 16px; }
-  .pr-toggle { display: grid; align-self: stretch; margin-top: 28px; }
-  .pr-toggle button { justify-content: center; height: 44px; }
-  .pr-cards { grid-template-columns: minmax(0, 1fr); }
-  .pr-card { padding: 24px 20px 28px; }
-  .pr-card + .pr-card { border-left: 0; border-top: 1px solid var(--border-2); }
-  .pr-blurb, .pr-price small { min-height: 0; }
-  .pr-compare > .site-wrap { padding-top: 56px; padding-bottom: 48px; }
-  .pr-table { display: none; }
-  .pr-stack { display: grid; gap: 40px; margin-top: 32px; }
-  .pr-stack-plan h3 { padding-bottom: 12px; border-bottom: 1px solid var(--border-3); font: 650 20px/1.2 var(--display); letter-spacing: -0.03em; }
-  .pr-stack-plan dl { margin: 0; }
-  .pr-stack-plan dl > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: center; min-height: 44px; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
-  .pr-stack-plan dt { color: var(--text-2); }
-  .pr-stack-plan dd { margin: 0; color: var(--text); text-align: right; }
-  .pr-stack-plan dd svg { margin-left: auto; }
-  .pr-faq > .site-wrap { grid-template-columns: minmax(0, 1fr); gap: 24px; padding-top: 56px; padding-bottom: 56px; }
-  .pr-faq details p { padding-right: 0; }
-  .site-plans-head { padding: 56px 20px 32px; }
-  .site-plan-strip { grid-template-columns: minmax(0, 1fr); }
-  .site-plan-col { padding: 24px 20px 28px; }
-  .site-plan-col + .site-plan-col { border-left: 0; border-top: 1px solid var(--border-2); }
-  .site-plans-foot { padding: 8px 20px 12px; }
   .legal-band > .site-wrap { padding-top: 56px; padding-bottom: 72px; }
   .legal .legal-lead { margin-top: 28px; font-size: 17px; }
   .legal h2 { margin-top: 40px; }

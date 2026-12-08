@@ -31,7 +31,7 @@ type Ctx = {
 };
 const StoreCtx = createContext<Ctx | null>(null);
 /** Pages anyone can open without signing in; they don't poll the app's state. */
-export const PUBLIC = /^\/(signin|signup|forgot|reset|pricing|terms|privacy|voice|preview)(\/|$)/;
+export const PUBLIC = /^\/(signin|signup|forgot|reset|pricing|terms|privacy|voice)(\/|$)/;
 let lastUpgrade = "";
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {

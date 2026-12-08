@@ -67,7 +67,7 @@ export function SiteNav({ home = false, here }: { home?: boolean; here?: "pricin
       <div className="site-wrap site-nav-in">
         <Link href="/" className="site-logo" aria-label="Dumpling, home"><Wordmark size={26} /></Link>
         <nav className="site-links">
-          <a href={at(home, "testing")}>Product</a><a href={at(home, "how")}>How it works</a><a href={at(home, "connect")}>Connect</a><a href={at(home, "insights")}>Insights</a>
+          <a href={at(home, "product")}>Product</a><a href={at(home, "capture")}>How it works</a><a href={at(home, "connect")}>Connect</a><a href={at(home, "insights")}>Insights</a>
           <Link href="/pricing" aria-current={here === "pricing" ? "page" : undefined} className={here === "pricing" ? "on" : undefined}>Pricing</Link>
           <a href="https://github.com/Theboygenius07/dumpling">GitHub</a>
         </nav>
@@ -84,7 +84,7 @@ export function SiteFoot({ home = false }: { home?: boolean }) {
       <Band className="foot-band">
         <div className="site-foot-in">
           <div><span className="site-logo"><Wordmark size={26} /></span><span>UAT feedback, neatly folded.</span></div>
-          <div><b>Product</b><a href={at(home, "testing")}>Run tests</a><a href={at(home, "review")}>Review</a><a href={at(home, "tickets")}>Tickets</a><a href={at(home, "connect")}>Connect your app</a><Link href="/pricing">Pricing</Link></div>
+          <div><b>Product</b><a href={at(home, "capture")}>Run tests</a><a href={at(home, "review")}>Review</a><a href={at(home, "tickets")}>Tickets</a><a href={at(home, "connect")}>Connect your app</a><Link href="/pricing">Pricing</Link></div>
           <div><b>Try it</b><button onClick={demo.go} disabled={demo.busy}>{demo.busy ? "Opening the demo…" : "The chalk demo"}</button><Link href="/signup">Sign up</Link><Link href="/signin">Log in</Link></div>
           <div><b>Project</b><a href="https://github.com/Theboygenius07/dumpling">Source on GitHub</a><span>AI Studio Hackathon</span><span>UAT, Untangled</span></div>
           <div><b>Legal</b><Link href="/terms">Terms</Link><Link href="/privacy">Privacy</Link><a href={contactHref()}>{CONTACT_EMAIL}</a></div>

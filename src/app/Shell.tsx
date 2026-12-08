@@ -47,7 +47,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     </>
   );
   // The site, the voiceover recorder, sign-in and onboarding are full-screen, outside the app frame.
-  if (path === "/" || FULL.test(path)) return <>{children}{!/^\/(pricing|terms|privacy|voice|preview)/.test(path) && path !== "/" && overlays}</>;
+  if (path === "/" || FULL.test(path)) return <>{children}{!/^\/(pricing|terms|privacy|voice)/.test(path) && path !== "/" && overlays}</>;
   if (empty && !path.startsWith("/workspaces")) return <div className="loading" style={{ minHeight: "100vh" }}><Dots /></div>;
   const inSettings = path.startsWith("/settings");
 
@@ -154,7 +154,7 @@ function ThemeToggle() {
   );
 }
 
-const FULL = /^\/(voice|signin|signup|forgot|reset|welcome|pricing|terms|privacy|preview)(\/|$)/;
+const FULL = /^\/(voice|signin|signup|forgot|reset|welcome|pricing|terms|privacy)(\/|$)/;
 
 function WorkspaceSwitcher() {
   const { s, workspaces, switchTo, refresh } = useStore();
