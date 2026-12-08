@@ -1,4 +1,4 @@
-import type { Feedback, Script, Store, Tester, Verdict } from "./types";
+import type { Attachment, Feedback, Link, Script, Store, Tester, Verdict } from "./types";
 
 // The product under test is chalk, an AI teaching whiteboard. The cycle is made
 // up: every tester and note is invented, and the scripts use only chalk's public
@@ -61,7 +61,7 @@ const raw: Raw[] = [
   ["t_femi", "s_board", "b3", "failed", "stuck loading", 380],
   ["t_esme", "s_board", "b3", "failed", "Board never finished. The cursor kept circling and no sections appeared. Console showed “WebSocket closed (1006)” right before it stalled.", 300],
   ["t_chen", "s_board", "b2", "failed", "nothing happened when i clicked draw it", 260],
-  ["t_ada", "s_board", "b3", "off", "The board took forever — first section showed up after about 40 seconds, but then the rest came and it finished fine.", 240],
+  ["t_ada", "s_board", "b3", "off", "The board took forever. First section showed up after about 40 seconds, but then the rest came and it finished fine.", 240],
   ["t_femi", "s_board", "b2", "failed", "Tried again on the iPad. Cursor appears, then it just sits there. Same thing happened yesterday.", 120],
 
   // Share link asks a signed-out person to sign in.
@@ -70,8 +70,8 @@ const raw: Raw[] = [
 
   ["t_chen", "s_board", "b4", "failed", "If you press play twice the narration starts again on top of itself, two voices at once.", 200],
   ["t_esme", "s_board", "b5", "failed", "I circled the graph but the answer explained the table next to it instead.", 190],
-  ["t_dami", "s_course", "c3", "failed", "Quiz said 0/5 but I'm sure at least 3 were right — when I opened the answers, my picks were marked green.", 140],
-  ["t_bayo", "s_record", "r2", "failed", "The notes stop before the end — the last thing I said (about 20 seconds) is missing.", 100],
+  ["t_dami", "s_course", "c3", "failed", "Quiz said 0/5 but I'm sure at least 3 were right. When I opened the answers, my picks were marked green.", 140],
+  ["t_bayo", "s_record", "r2", "failed", "The notes stop before the end. The last thing I said (about 20 seconds) is missing.", 100],
 
   // Thin evidence: not enough to start from yet.
   ["t_chen", "s_course", "c1", "off", "weird", 170],
@@ -83,7 +83,7 @@ const raw: Raw[] = [
   // Ideas, not bugs.
   ["t_ada", "s_board", "b3", "idea", "Would love to export the board as a PDF to hand out.", 220],
   ["t_chen", null, null, "idea", "Can I print a board for my class? Some of my students don't have laptops.", 160],
-  ["t_esme", null, null, "idea", "Dark mode please — I study at night.", 130],
+  ["t_esme", null, null, "idea", "Dark mode please, I study at night.", 130],
   ["t_dami", "s_board", "b4", "idea", "Let me pick the narrator's voice, a slower one would help me.", 110],
 
   // A question, and praise.
@@ -130,4 +130,111 @@ export function seed(): Store {
     nextTicket: 101,
     manager: "Sam (UAT manager)",
   };
+}
+
+// ---------- what the widget captured ----------
+// Two notes sent from inside chalk with the feedback widget, and a screenshot a
+// tester added to their own note. The demo's reading was cached once, so these
+// are placed by hand where Dumpling put their twins: the same groups, with the
+// working shown. Times in the logs are milliseconds before the note was sent.
+
+/** Sample attachments, the same for every copy of the demo. Pictures and the replay are static files. */
+export const DEMO_MEDIA: Record<string, { kind: Attachment["kind"]; href?: string; data?: unknown[] }> = {
+  demo_board_shot: { kind: "screenshot", href: "/demo/capture/board-stuck.jpg" },
+  demo_board_replay: { kind: "replay", href: "/demo/capture/board-replay.json" },
+  demo_board_console: {
+    kind: "console",
+    data: [
+      { t: -52400, level: "warn", msg: "[board] first section took 12.4s to place" },
+      { t: -31050, level: "error", msg: "WebSocket closed (1006) /api/boards/b_7hq2/stream" },
+      { t: -31020, level: "warn", msg: "[board] stream lost, trying again in 2s (1 of 3)" },
+      { t: -28870, level: "error", msg: "WebSocket closed (1006) /api/boards/b_7hq2/stream" },
+      { t: -24800, level: "error", msg: "Unhandled rejection: Cannot read properties of undefined (reading 'sections')" },
+    ],
+  },
+  demo_board_network: {
+    kind: "network",
+    data: [
+      { t: -31100, method: "GET", url: "/api/boards/b_7hq2/stream", status: 0, ms: 30012 },
+      { t: -26400, method: "POST", url: "/api/boards/b_7hq2/sections", status: 502, ms: 8211 },
+    ],
+  },
+  demo_share_shot: { kind: "screenshot", href: "/demo/capture/share-signin.jpg" },
+  demo_share_console: { kind: "console", data: [{ t: -5900, level: "warn", msg: "Not signed in, sending to /signin" }] },
+  demo_share_network: {
+    kind: "network",
+    data: [
+      { t: -6200, method: "GET", url: "/api/boards/shared/k2v9", status: 401, ms: 184 },
+      { t: -6010, method: "GET", url: "/api/session", status: 401, ms: 92 },
+    ],
+  },
+};
+
+const att = (id: string, label: string, bytes: number): Attachment => ({ id, kind: DEMO_MEDIA[id]!.kind, bytes, at: "", label });
+
+const appUsers: Tester[] = [
+  { id: "u_mia", name: "Mia Clarke", env: { browser: "Chrome 142", os: "macOS 26", device: "Mac" } },
+  { id: "u_jonah", name: "Jonah Reid", env: { browser: "Safari 26", os: "iOS", device: "iPhone" } },
+];
+
+/** Adds the widget's notes to a demo store, once. Safe to call on a store that already has them. */
+export function demoCapture(s: Store) {
+  if (s.feedback.some((f) => f.id.startsWith("fa_"))) return;
+  const at = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+  const twin = (id: string) => s.feedback.find((f) => f.id === id);
+  const board = twin("f_03"), share = twin("f_08");
+  if (!board?.analysis || !share?.analysis) return;
+  for (const t of appUsers) if (!s.testers.some((x) => x.id === t.id)) s.testers.push(t);
+
+  const notes: { f: Feedback; like: Feedback; link: Omit<Link, "a" | "b"> }[] = [
+    {
+      like: board,
+      f: {
+        id: "fa_01", testerId: "u_mia", scriptId: null, stepId: null, verdict: "failed",
+        text: "Board stopped drawing after the first section. The pen keeps circling and nothing else appears. Refreshing didn’t help.",
+        at: at(48), source: "app",
+        origin: { sourceId: "src_web", page: "https://chalk.example/board/b_7hq2", rating: null, errors: ["WebSocket closed (1006) /api/boards/b_7hq2/stream", "Cannot read properties of undefined (reading 'sections')"] },
+        attachments: [att("demo_board_shot", "1440×900", 45_481), att("demo_board_console", "3 errors", 640), att("demo_board_network", "2 failed requests", 260), att("demo_board_replay", "31s", 80_828)],
+        sameAs: null,
+        analysis: { ...board.analysis, summary: "The board stopped drawing after the first section while the cursor kept circling.", actual: "Only the first section appeared; the cursor kept circling, and the app logged “WebSocket closed (1006)” twice before a failed request to place sections.", facts: ["stopped after the first section", "cursor kept circling", "WebSocket closed (1006) twice", "POST /sections returned 502"], evidence: "strong", missing: [], by: "rules" },
+        embedding: board.embedding, status: "new", groupId: board.groupId, ticketId: null, messages: [],
+      },
+      link: {
+        score: 0.86, textScore: 0.81, sameStep: false, testerSaid: false, verdict: "same",
+        same: ["Both say the board stops drawing while the cursor keeps circling.", "Both show “WebSocket closed (1006)” just before it stalls."],
+        differ: ["Mia was on Chrome on a Mac, so this isn’t only Safari or Firefox."],
+        by: "rules",
+      },
+    },
+    {
+      like: share,
+      f: {
+        id: "fa_02", testerId: "u_jonah", scriptId: null, stepId: null, verdict: "failed",
+        text: "Shared a board with my class and the link asks them to sign in. Checked on my phone, same.",
+        at: at(22), source: "app",
+        origin: { sourceId: "src_web", page: "https://chalk.example/s/k2v9", rating: null, errors: [] },
+        attachments: [att("demo_share_network", "2 failed requests", 180), att("demo_share_console", "1 line", 90)],
+        sameAs: null,
+        analysis: { ...share.analysis, summary: "A shared board link asks students to sign in, on a phone as well.", actual: "The share link showed a sign-in page; the board request returned 401.", facts: ["share link asks to sign in", "on an iPhone", "GET /api/boards/shared returned 401"], evidence: "strong", missing: [], by: "rules" },
+        embedding: share.embedding, status: "new", groupId: share.groupId, ticketId: null, messages: [],
+      },
+      link: {
+        score: 0.88, textScore: 0.83, sameStep: false, testerSaid: false, verdict: "same",
+        same: ["Both say the share link shows a sign-in page instead of the board."],
+        differ: ["Jonah opened it on a phone, Dami on a laptop."],
+        by: "rules",
+      },
+    },
+  ];
+  for (const { f, like, link } of notes) {
+    s.feedback.push(f);
+    const g = s.groups.find((x) => x.id === like.groupId);
+    if (g && !g.memberIds.includes(f.id)) g.memberIds.push(f.id);
+    const [a, b] = like.id < f.id ? [like.id, f.id] : [f.id, like.id];
+    s.links.push({ a, b, ...link });
+  }
+  // Dami added a picture of what they saw to their own note.
+  share.attachments ??= [att("demo_share_shot", "1280×800", 18_750)];
+  const src = s.sources?.find((x) => x.id === "src_web");
+  if (src) { src.count += notes.length; src.lastAt = notes[notes.length - 1]!.f.at; }
 }

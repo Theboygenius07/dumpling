@@ -5,7 +5,7 @@ import type { Store } from "./types";
 
 // Every route asks one question before it does anything: who is this, in which
 // workspace, and may their role do this? The answer is decided here, on the
-// server — the interface only hides what a role can't use.
+// server; the interface only hides what a role can't use.
 
 export type Perm = "view" | "test" | "manage" | "ship";
 const ALLOW: Record<Perm, Role[]> = {
@@ -26,7 +26,7 @@ export async function access(req: Request, perm: Perm): Promise<Access | Respons
   const mine = await workspacesOf(user.id);
   const wanted = cookieOf(req, WS_COOKIE);
   const ws = wanted && mine.includes(wanted) ? wanted : mine[0];
-  if (!ws) return deny(404, "No workspace yet — create one, or open the demo.", { noWorkspace: true, me: publicUser(user) });
+  if (!ws) return deny(404, "No workspace yet. Create one, or open the demo.", { noWorkspace: true, me: publicUser(user) });
   const role = await roleOf(user.id, ws);
   if (!role) return deny(403, "You’re not a member of this workspace.");
   if (!ALLOW[perm].includes(role)) return deny(403, `A ${role} can’t do that in this workspace.`);
@@ -74,5 +74,6 @@ export function viewFor(s: Store, a: Access): Store & { me: PublicUser & { role:
     tickets: s.tickets.filter((t) => t.witnessIds.some((id) => mineIds.has(id))),
     decisions: [],
     sources,
+    signoffs: [],
   };
 }

@@ -1,3 +1,5 @@
+import { clip } from "./ticketText";
+import { AsyncLocalStorage } from "node:async_hooks";
 import OpenAI from "openai";
 import type { Analysis, Feedback, Kind, Script, Severity, Step, Tester, TicketDraft } from "./types";
 
@@ -12,9 +14,19 @@ export function setProduct(p: { product: string; productAbout?: string }) {
 }
 const P = () => (PRODUCT.about ? `${PRODUCT.name}, ${PRODUCT.about}` : PRODUCT.name);
 
+// The AI only runs inside a gate a route opens for one workspace (see aigate.ts),
+// which knows the team's plan and what's left of its monthly allowance. Outside a
+// gate, or past the allowance, every call falls back to plain rules: it fails
+// closed, so nothing can spend money by accident.
+export type Gate = { allowed: boolean; calls: number };
+export const aiGate = new AsyncLocalStorage<Gate>();
+
 let client: OpenAI | null | undefined;
 function ai(): OpenAI | null {
+  const gate = aiGate.getStore();
+  if (!gate?.allowed) return null;
   if (client === undefined) client = process.env.OPENAI_API_KEY ? new OpenAI({ apiKey: process.env.OPENAI_API_KEY, timeout: 30_000, maxRetries: 1 }) : null;
+  if (client) gate.calls++;
   return client;
 }
 
@@ -32,7 +44,8 @@ async function json<T>(system: string, user: string): Promise<T | null> {
       ],
     } as Parameters<typeof c.chat.completions.create>[0] & { stream?: false });
     const text = (res as OpenAI.Chat.Completions.ChatCompletion).choices[0]?.message?.content ?? "";
-    return JSON.parse(text) as T;
+    // Dumpling's voice has no em dashes; the model sometimes writes them anyway.
+    return JSON.parse(text.replace(/\s*\u2014\s*/g, ", ")) as T;
   } catch (e) {
     console.error("[dumpling] model call failed:", (e as Error).message);
     return null;
@@ -48,7 +61,7 @@ export function contextFor(f: Pick<Feedback, "testerId" | "scriptId" | "stepId">
 
 function describe(f: Pick<Feedback, "verdict" | "text">, ctx: Context, extra = "") {
   return [
-    ctx.script ? `Test script: "${ctx.script.title}" (${ctx.script.area})` : "Test script: none — free feedback",
+    ctx.script ? `Test script: "${ctx.script.title}" (${ctx.script.area})` : "Test script: none, free feedback",
     ctx.step ? `Step ${ctx.step.n}: ${ctx.step.action}\nExpected: ${ctx.step.expected}` : "",
     `Tester marked the step: ${f.verdict}`,
     ctx.tester ? `Tester environment: ${ctx.tester.env.browser}, ${ctx.tester.env.os}, ${ctx.tester.env.device}` : "",
@@ -122,7 +135,7 @@ function rules(f: Pick<Feedback, "verdict" | "text">, ctx: Context): Analysis {
     kind,
     kindConfidence: thin ? 0.4 : 0.65,
     kindWhy: thin ? "Only a few words, so this is a guess." : `Marked “${f.verdict}” on this step.`,
-    summary: f.text.length > 140 ? `${f.text.slice(0, 137)}…` : f.text,
+    summary: clip(f.text, 140),
     actual: kind === "bug" ? f.text : "",
     expected: kind === "bug" ? (ctx.step?.expected ?? "") : "",
     evidence: thin ? "thin" : words < 15 ? "some" : "strong",
@@ -170,10 +183,10 @@ export function overlap(a: string, b: string) {
 }
 
 const COMPARE = () => `You help run user acceptance testing for ${P()}. Two testers wrote feedback.
-Decide whether they describe the SAME underlying problem (one fix would resolve both), a RELATED one (same area, different fault — e.g. slow vs never finishes), DIFFERENT problems, or you are UNSURE because one report is too thin to tell.
+Decide whether they describe the SAME underlying problem (one fix would resolve both), a RELATED one (same area, different fault, e.g. slow vs never finishes), DIFFERENT problems, or you are UNSURE because one report is too thin to tell.
 Return JSON:
 - verdict: "same" | "related" | "different" | "unsure"
-- probabilitySame: 0..1, calibrated. Thin reports must stay between 0.35 and 0.65 — say unsure rather than guess.
+- probabilitySame: 0..1, calibrated. Thin reports must stay between 0.35 and 0.65; say unsure rather than guess.
 - same: up to 3 short reasons they match, each quoting or naming the shared detail.
 - differ: up to 3 short reasons they might not match (different outcome, browser, step, or missing detail). Always give at least one if probabilitySame < 0.9.
 Write reasons in plain language for a UAT manager. Refer to the notes by the tester's first name ("Bayo's note", "Femi saw"), never "Report A" or "Report B". Keep each reason under 15 words.`;

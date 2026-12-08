@@ -1,6 +1,8 @@
 import { contextFor, draftReply, draftTicket } from "@/lib/ai";
 import { access } from "@/lib/access";
+import { withAi } from "@/lib/aigate";
 import { change, read } from "@/lib/store";
+import { clip } from "@/lib/ticketText";
 import type { Store, TicketDraft } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +35,7 @@ function ruleTicket(s: Store, ids: string[]): TicketDraft & { credits: Record<st
   const c = contextFor(f, s.testers, s.scripts);
   const envs = [...new Set(fs.map((x) => s.testers.find((t) => t.id === x.testerId)?.env.browser).filter(Boolean))];
   return {
-    title: (f.analysis?.summary ?? f.text).slice(0, 70),
+    title: clip(f.analysis?.summary ?? f.text, 100).replace(/\.$/, ""),
     severity: f.analysis?.severity ?? "major",
     severityWhy: f.analysis?.severityWhy ?? "",
     steps: c.script ? c.script.steps.filter((x) => !c.step || x.n <= c.step.n).map((x) => x.action) : [],
@@ -45,12 +47,14 @@ function ruleTicket(s: Store, ids: string[]): TicketDraft & { credits: Record<st
 }
 
 export async function POST(req: Request) {
-  const b = (await req.json().catch(() => null)) as { groupId?: string; feedbackId?: string; purpose?: string; fresh?: boolean; reason?: string } | null;
-  if (!b) return Response.json({ message: "Nothing to draft." }, { status: 400 });
-
   const a = await access(req, "manage");
   if (a instanceof Response) return a;
-  const ws = a.ws;
+  return withAi(a.ws, () => draft(req, a.ws));
+}
+
+async function draft(req: Request, ws: string) {
+  const b = (await req.json().catch(() => null)) as { groupId?: string; feedbackId?: string; purpose?: string; fresh?: boolean; reason?: string } | null;
+  if (!b) return Response.json({ message: "Nothing to draft." }, { status: 400 });
   if (b.groupId) {
     const out = await change(ws, async (s) => {
       const g = s.groups.find((x) => x.id === b.groupId);
@@ -75,17 +79,17 @@ export async function POST(req: Request) {
       f.analysis?.missing.length ? `What a developer still needs: ${f.analysis.missing.join("; ")}` : "",
       b.purpose === "idea" && g ? `Ideas backlog theme: "${g.title}". ${g.memberIds.length > 1 ? `Exactly ${g.memberIds.length - 1} OTHER tester${g.memberIds.length > 2 ? "s" : ""} asked for something similar.` : "No one else has asked for this yet."} The same message goes to everyone who asked, so don't describe their idea in detail.` : "",
       b.reason ? `Facts to use: ${b.reason}` : "",
-      "Do not start with a greeting or their name — that is added for you.",
+      "Do not start with a greeting or their name; that is added for you.",
     ]
       .filter(Boolean)
       .join("\n");
     const out = await draftReply(b.purpose, input);
     const fallback: Record<string, string> = {
       ask: f.analysis?.question || "thanks for flagging this. What did you see on screen when it went wrong?",
-      idea: `thank you — this is a feature idea rather than a bug, so it’s gone into the ideas backlog${g && g.memberIds.length > 1 ? ` with ${g.memberIds.length - 1} others who asked for the same` : ""}. The product team reads it before planning.`,
-      "not-a-bug": "thanks for noticing this. It works this way on purpose — we’ll make that clearer.",
-      answer: "good question — here’s how it works.",
-      thank: "thank you — that’s lovely to hear, and it’s been passed to the team who built it.",
+      idea: `thank you. This is a feature idea rather than a bug, so it’s gone into the ideas backlog${g && g.memberIds.length > 1 ? ` with ${g.memberIds.length - 1} others who asked for the same` : ""}. The product team reads it before planning.`,
+      "not-a-bug": "thanks for noticing this. It works this way on purpose, and we’ll make that clearer.",
+      answer: "good question. Here’s how it works.",
+      thank: "thank you, that’s lovely to hear, and it’s been passed to the team who built it.",
     };
     return Response.json(out ?? { text: fallback[b.purpose] ?? "", options: b.purpose === "ask" ? f.analysis?.options ?? [] : [] });
   }

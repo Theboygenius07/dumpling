@@ -15,7 +15,7 @@ export async function POST(req: Request) {
       if (b?.action === "add") {
         const name = b.name?.trim().slice(0, 60);
         if (!name) throw new Error("Give them a name.");
-        const t = { id: uid("t"), name, env: { browser: b.browser?.trim().slice(0, 40) || "—", os: b.os?.trim().slice(0, 40) || "—", device: b.device?.trim().slice(0, 40) || "—" } };
+        const t = { id: uid("t"), name, env: { browser: b.browser?.trim().slice(0, 40) || "Unknown", os: b.os?.trim().slice(0, 40) || "Unknown", device: b.device?.trim().slice(0, 40) || "Unknown" } };
         s.testers.push(t);
         return t;
       }

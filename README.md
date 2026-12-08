@@ -41,6 +41,25 @@ Dumpling follows one bug all the way through, from the tester who hits it to the
 - **Connections.** In *Connect your app*, each workspace can have as many connections as you like (web app, iOS app, support inbox…). Each has its own key, which you can show, copy, rotate (the old key stops working at once) or remove. Feedback is routed to the right workspace by its key alone.
 - **GitHub and Jira.** In *Settings › Integrations*, connect a GitHub repository (a fine-grained token with *Issues: read and write*) or a Jira project (site, email, API token). Each connection is tested before it's saved; tokens are encrypted (AES-256-GCM) and never sent to a browser. On a ticket, managers and developers press *Send to …*: GitHub gets an issue labelled `uat` and its severity, Jira a Bug in its own markup. Sending twice returns the issue already made.
 
+## Teams, plans and billing
+
+- **Teams.** A team is the company behind one or more products. It owns the workspaces, the plan and the billing details, and its admins (managers they've promoted) look after billing. Signing up walks a new person through 5 steps: name the team, add the product, write the first test script from a template, invite testers, pick a plan.
+- **Plans.** Priced by products, AI-read notes and manager seats. Every paid plan has unlimited testers, and developers are free on every plan. Managers are seats: Free and Team include 3, Business 10, Enterprise unlimited; on Team and Business each extra manager is £15 a month (£12.50 on yearly), billed as a prorated Stripe seat item that follows the team's manager count. Free includes 25 testers and 1 product.
+- **Joining by company email.** Anyone can sign up with any address. A team made with a work address can let people at its domain ask to join; a manager approves each request and picks the role and products. Settings › Members shows every person across the team's products, with their role in each product and the manager seats in use.
+
+  | Plan | Price | Testers | Products | AI-read notes a month |
+  |---|---|---|---|---|
+  | Free | £0 | 25 | 1 | none, plain rules read every note |
+  | Team | £69 a month, or £690 a year | 100 | 3 | 1,500 |
+  | Business | £249 a month, or £2,490 a year | 500 | 10 | 5,000 |
+  | Enterprise | from £599 a month | more than 500 | unlimited | 15,000+ |
+
+  Team adds drafted tickets, GitHub and Jira, and the intake API; Business adds the decision log export. Paid plans start with a 14-day trial.
+- **Limits.** Every limit is checked on the server. Going over one returns a 402 with what was hit, and the app opens an upgrade prompt for the next plan up. When the month's AI notes run out, notes are read with plain rules until the month turns, and the app says so.
+- **Billing.** Stripe Checkout for upgrades, the Stripe customer portal for cards, invoices and cancelling, and a webhook that keeps the plan in step (trials, failed payments, cancellations). Without Stripe keys, billing runs in a local sandbox, so every flow can be tried: upgrade, trial, cancel, resume, a failed payment and paying it.
+- **Accounts.** Forgotten passwords are reset by email (links last 60 minutes). In *Settings › Account* a person can rename themselves, change their password (which signs out every other session), sign out everywhere, or delete their account.
+- **Getting around.** ⌘K searches everything (pages, cases, tickets, actions), `?` lists the shortcuts, and G then a letter jumps to a page. Light, dark or follow-the-computer in *Settings › Appearance*.
+
 ## A person decides every step
 
 These rules are enforced on the server, not just in the interface:
@@ -91,6 +110,12 @@ Dumpling runs on Vercel, or anywhere Node runs. Set:
 | `DUMPLING_SECRET` | A long random string: the key that encrypts GitHub and Jira tokens. |
 | `NEXT_PUBLIC_DUMPLING_URL` | The public address, shown in the widget and API snippets. |
 | `DUMPLING_SIGNUP=invite` | Optional: only invited people can sign up. |
+| `APP_URL` | The address people reach Dumpling at, for email links and Stripe's return pages. |
+| `STRIPE_SECRET_KEY` | Billing. Then run `npm run stripe:setup https://your-domain/api/stripe/webhook` once: it makes the products, prices, customer portal and webhook. |
+| `STRIPE_WEBHOOK_SECRET` | The signing secret the setup script prints for the webhook. |
+| `STRIPE_AUTOMATIC_TAX=1` | Optional: Stripe Tax adds VAT at checkout (turn it on in Stripe first). |
+| `RESEND_API_KEY`, `MAIL_FROM` | Invitations, password resets and the welcome email. Without them, emails go to the server log and the app shows the link to copy. |
+| `DUMPLING_BILLING` | Optional: `off` hides billing; `sandbox` forces the sandbox on a deploy (never with real customers). |
 
 ## Connect your app
 
@@ -146,6 +171,4 @@ Built with Next.js 16, React 19 and TypeScript; OpenAI for reading and drafting.
 A working prototype built for the AI Studio Hackathon's "UAT, Untangled" challenge.
 
 Not built yet:
-- invitation emails (a manager copies the sign-up link and sends it);
-- password reset;
 - hearing back from GitHub or Jira (closing an issue doesn't yet tell the testers).

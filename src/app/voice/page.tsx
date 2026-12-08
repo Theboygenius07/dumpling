@@ -62,7 +62,7 @@ export default function VoicePage() {
       setSecs(0);
       setPhase("recording");
     } catch {
-      setErr("Couldn’t open the microphone — allow it in the browser’s address bar, then try again.");
+      setErr("Couldn’t open the microphone. Allow it in the browser’s address bar, then try again.");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -124,7 +124,7 @@ export default function VoicePage() {
           <p style={{ fontSize: 30, lineHeight: 1.45, fontWeight: 500, letterSpacing: "-0.015em", marginTop: 14, color: phase === "recording" ? "var(--text)" : "var(--text)" }}>
             {parts.map((p, i) => p === "[your name]" ? <span key={i} style={{ color: "var(--accent-2)", borderBottom: "2px dashed var(--accent)" }}>[your name]</span> : <span key={i}>{p}</span>)}
           </p>
-          {idx === 0 && <p className="small muted" style={{ marginTop: 10 }}>Talk like you’re telling a friend. Change any word that doesn’t sound like you — the film times itself to whatever you say.</p>}
+          {idx === 0 && <p className="small muted" style={{ marginTop: 10 }}>Talk like you’re telling a friend. Change any word that doesn’t sound like you: the film times itself to whatever you say.</p>}
 
           <div className="row" style={{ marginTop: 34, gap: 12 }}>
             {phase === "recording" ? (
@@ -143,11 +143,11 @@ export default function VoicePage() {
               <i style={{ display: "block", height: "100%", width: `${Math.round(level * 100)}%`, background: level > 0.85 ? "var(--orange)" : "var(--green)", transition: "width 60ms" }} />
             </span>
             <span className="small muted">
-              {phase === "recording" ? `Recording · ${secs.toFixed(1)}s` : phase === "saving" ? "Saving…" : done.has(scene.id) ? "Saved ✓ — Space to redo, → for the next line" : stream.current ? "Microphone ready" : "Press Space to start — the browser will ask for the microphone"}
+              {phase === "recording" ? `Recording · ${secs.toFixed(1)}s` : phase === "saving" ? "Saving…" : done.has(scene.id) ? "Saved ✓. Space to redo, → for the next line" : stream.current ? "Microphone ready" : "Press Space to start. The browser will ask for the microphone"}
             </span>
           </div>
           {err && <p className="small" style={{ color: "var(--bug)", marginTop: 10 }}>{err}</p>}
-          {all && <div className="success" style={{ marginTop: 26 }}><span className="tick">✓</span><div><b>All {SCENES.length} lines recorded.</b><p className="small" style={{ marginTop: 3 }}>Tell Claude “done” — it’ll time the film to your voice and render the 4K video. You can still redo any line first.</p></div></div>}
+          {all && <div className="success" style={{ marginTop: 26 }}><span className="tick">✓</span><div><b>All {SCENES.length} lines recorded.</b><p className="small" style={{ marginTop: 3 }}>Say “done” and the film is timed to your voice and rendered in 4K. You can still redo any line first.</p></div></div>}
         </div>
       </main>
 

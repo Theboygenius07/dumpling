@@ -1,0 +1,55 @@
+/* The team's members, join requests and onboarding's join step. */
+
+.check-row { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; align-items: start; margin-top: 16px; cursor: pointer; text-align: left; }
+.check-row input { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--accent); cursor: pointer; }
+.check-row > span { display: grid; gap: 2px; }
+.check-row b { font-weight: 550; font-size: var(--fs-sm); color: var(--text); }
+
+.seats-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; padding: 14px 16px; font-size: var(--fs-sm); color: var(--text-2); }
+.seats-line b { color: var(--text); font-weight: 600; }
+.seats-line .grow { flex: 1; }
+
+.mem-table { width: 100%; overflow-x: auto; }
+.mem-table table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+.mem-table th { text-align: left; font-weight: 500; color: var(--text-3); font-size: var(--fs-xs); padding: 10px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; background: var(--sub); }
+.mem-table th:first-child, .mem-table td:first-child { padding-left: 16px; }
+.mem-table td { padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.mem-table tr:last-child td { border-bottom: 0; }
+.mem-table .who { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; align-items: center; min-width: 200px; }
+.mem-table .who b { font-weight: 500; }
+.mem-table .tag { margin-left: 6px; font-size: var(--fs-xs); color: var(--text-3); font-weight: 400; }
+.mem-table select.select { width: auto; min-width: 132px; height: 30px; font-size: var(--fs-sm); }
+.mem-table .none { color: var(--text-3); }
+.mem-table td.end { text-align: right; width: 1%; white-space: nowrap; }
+
+.req { display: grid; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+.req:last-child { border-bottom: 0; }
+.req-top { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.req-note { margin: 0; padding: 8px 12px; border-left: 2px solid var(--border-2); color: var(--text-2); font-size: var(--fs-sm); }
+.req-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.req-pick .label { margin-right: 4px; }
+.prod-check { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 1px solid var(--border-2); border-radius: var(--r-sm); font-size: var(--fs-sm); cursor: pointer; background: var(--bg); }
+.prod-check input { accent-color: var(--accent); margin: 0; }
+.prod-check:has(input:checked) { border-color: var(--accent); }
+.req-actions { display: flex; gap: 8px; justify-content: flex-end; }
+
+.domain-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 14px 16px; }
+.domain-row p { margin: 2px 0 0; }
+
+@media (max-width: 640px) {
+  .req-top { grid-template-columns: 28px minmax(0, 1fr); }
+  .req-top > .small { grid-column: 2; }
+  .domain-row { grid-template-columns: 1fr; }
+}
+.req-pick .select { width: auto; min-width: 140px; }
+.mem-table .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.seat-meters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--border); }
+.seat-meter { display: grid; gap: 6px; align-content: start; padding: 14px 16px; }
+.seat-meter + .seat-meter { border-left: 1px solid var(--border); }
+.seat-meter b { font-size: var(--fs-md, 15px); font-weight: 600; color: var(--text); line-height: 1.1; }
+.seat-meter b small { font-size: var(--fs-sm); font-weight: 400; color: var(--text-3); }
+@media (max-width: 640px) {
+  .seat-meters { grid-template-columns: 1fr; }
+  .seat-meter + .seat-meter { border-left: 0; border-top: 1px solid var(--border); }
+}

@@ -1,9 +1,10 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Check, CircleCheck, ExternalLink, Lightbulb, ListChecks, Lock, Monitor, Send, TriangleAlert, X } from "lucide-react";
+import { ArrowRight, Check, CircleCheck, ExternalLink, ImagePlus, Lightbulb, ListChecks, Lock, Monitor, Send, TriangleAlert, X } from "lucide-react";
 import type { Analysis, Feedback, Script, Step, Verdict } from "@/lib/types";
 import { Avatar, Dots, Empty, EVIDENCE, DumplingMark, KIND, Meter, post, testerOf, useStore, type State } from "../ui";
+import "../capture.css";
 
 type Similar = { id: string; summary: string; count: number; ticketId: string | null; score: number; sameStep: boolean };
 type Coach = { analysis: Analysis | null; similar: Similar[] };
@@ -18,13 +19,13 @@ const CHOICES: { v: Verdict; label: string; hint: string; icon: React.ReactNode;
 export default function TestPage() {
   const { s, testerId } = useStore();
   if (!s) return <div className="page loading"><Dots /></div>;
-  if (!s.scripts.length) return <div className="page panel"><Empty icon={<ListChecks size={18} />} title="No test scripts yet">Write the steps testers will follow in <Link className="link" href="/settings?tab=scripts">Settings › Test scripts</Link>.</Empty></div>;
-  if (s.me.role === "developer") return <div className="page panel"><Empty icon={<ListChecks size={18} />} title="Testing isn’t part of your role here">Developers see the tickets testers’ notes become. <Link className="link" href="/tickets">Go to Tickets</Link></Empty></div>;
+  if (!s.scripts.length) return <div className="page panel"><Empty title="No test scripts yet">Write the steps testers will follow in <Link className="link" href="/settings?tab=scripts">Settings › Test scripts</Link>.</Empty></div>;
+  if (s.me.role === "developer") return <div className="page panel"><Empty title="Testing isn’t part of your role here">Developers see the tickets testers’ notes become. <Link className="link" href="/tickets">Go to Tickets</Link></Empty></div>;
   if (!testerOf(s, testerId)) return <EnsureTester />;
   return <Runner key={`${s.workspace}:${testerId}`} s={s} testerId={testerId} />;
 }
 
-/** The first time someone tests, they get a tester record — their setup read from this browser. */
+/** The first time someone tests, they get a tester record, with their setup read from this browser. */
 function EnsureTester() {
   const { refresh } = useStore();
   useEffect(() => { post("/api/me/tester", {}).then(() => refresh()).catch(() => {}); }, [refresh]);
@@ -34,17 +35,22 @@ function EnsureTester() {
 function Runner({ s, testerId }: { s: State; testerId: string }) {
   const [scriptId, setScriptId] = useState(s.scripts[0]!.id);
   const [local, setLocal] = useState<Record<string, Verdict>>({});
+  // "It worked" passes are kept on the server, so they survive a reload. The later of a pass and a note wins.
+  const [passes, setPasses] = useState<Record<string, { v: Verdict; at: string }> | null>(null);
   const tester = testerOf(s, testerId)!;
+  useEffect(() => {
+    fetch(`/api/runs?testerId=${encodeURIComponent(testerId)}`).then((r) => (r.ok ? r.json() : null)).then((j) => setPasses(j?.marks ?? {})).catch(() => setPasses({}));
+  }, [testerId]);
 
   const marks = useMemo(() => {
-    const m: Record<string, Verdict> = {};
-    for (const f of [...s.feedback].sort((a, b) => a.at.localeCompare(b.at))) if (f.testerId === testerId && f.stepId) m[f.stepId] = f.verdict;
-    return { ...m, ...local };
-  }, [s.feedback, testerId, local]);
+    const m: Record<string, { v: Verdict; at: string }> = { ...passes };
+    for (const f of s.feedback) if (f.testerId === testerId && f.stepId && !(m[f.stepId] && m[f.stepId]!.at > f.at)) m[f.stepId] = { v: f.verdict, at: f.at };
+    return { ...Object.fromEntries(Object.entries(m).map(([k, x]) => [k, x.v])), ...local } as Record<string, Verdict>;
+  }, [s.feedback, testerId, local, passes]);
 
   const script = s.scripts.find((x) => x.id === scriptId)!;
   const [current, setCurrent] = useState<string | null>(() => script.steps.find((st) => !marks[st.id])?.id ?? null);
-  useEffect(() => { setCurrent(script.steps.find((st) => !marks[st.id])?.id ?? null); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [scriptId]);
+  useEffect(() => { setCurrent(script.steps.find((st) => !marks[st.id])?.id ?? null); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [scriptId, passes === null]);
 
   const done = script.steps.filter((st) => marks[st.id]).length;
   const advance = (st: Step) => setCurrent(script.steps.find((x) => x.n > st.n && !marks[x.id])?.id ?? null);
@@ -98,7 +104,7 @@ function Runner({ s, testerId }: { s: State; testerId: string }) {
                 <div className="sbody">
                   {isCur ? (
                     <StepCard s={s} script={script} step={st} testerId={testerId} mark={mark}
-                      onWorked={() => { setLocal((m) => ({ ...m, [st.id]: "worked" })); advance(st); }}
+                      onWorked={() => { setLocal((m) => ({ ...m, [st.id]: "worked" })); advance(st); post("/api/runs", { testerId, scriptId: script.id, stepId: st.id, verdict: "worked" }).catch(() => {}); }}
                       onSent={(v) => setLocal((m) => ({ ...m, [st.id]: v }))}
                       onNext={() => advance(st)} />
                   ) : (
@@ -171,6 +177,7 @@ function Composer({ s, testerId, scriptId, step, verdict, onSent }: { s: State; 
   const seq = useRef(0);
   const tester = testerOf(s, testerId)!;
   const choice = CHOICES.find((c) => c.v === verdict)!;
+  const shots = useShots();
 
   useEffect(() => {
     if (text.trim().split(/\s+/).filter(Boolean).length < 2) { setCoach(null); setThinking(false); return; }
@@ -200,17 +207,18 @@ function Composer({ s, testerId, scriptId, step, verdict, onSent }: { s: State; 
   async function send() {
     setSending(true); setErr(null);
     try {
-      onSent(await post<Feedback>("/api/feedback", { testerId, scriptId, stepId: step.id, verdict, text, sameAs, notSame, asked: answer ? a?.question : undefined, answer: answer ?? undefined }));
+      onSent(await post<Feedback>("/api/feedback", { testerId, scriptId, stepId: step.id, verdict, text, sameAs, notSame, asked: answer ? a?.question : undefined, answer: answer ?? undefined, images: shots.images.length ? shots.images : undefined }));
     } catch (e) { setErr((e as Error).message); } finally { setSending(false); }
   }
 
   return (
     <div className="compose">
-      <div>
+      <div className={`cap-drop${shots.over ? " over" : ""}`} {...shots.dropProps}>
         <label className="field">
           <span className="label">Tell us in your own words</span>
-          <textarea className="textarea" autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder={choice.prompt} />
+          <textarea className="textarea" autoFocus value={text} onChange={(e) => setText(e.target.value)} onPaste={shots.onPaste} placeholder={choice.prompt} />
         </label>
+        <Shots shots={shots} />
         <div className="attached">
           <span><Lock size={12} />Attached for you</span>
           <span><Monitor size={13} />{tester.env.browser} · {tester.env.os} · {tester.env.device}</span>
@@ -270,6 +278,87 @@ function Composer({ s, testerId, scriptId, step, verdict, onSent }: { s: State; 
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+// ---------- screenshots on a note ----------
+// Pasted, dropped or picked. Made into a JPEG of at most 1600px wide and 1MB
+// here, in the browser, so a phone photo never has to travel at full size.
+
+const MAX_SHOTS = 3;
+
+async function toJpeg(file: Blob): Promise<string> {
+  const bmp = await createImageBitmap(file);
+  let w = Math.min(bmp.width, 1600), h = Math.round(bmp.height * (w / bmp.width));
+  for (let q = 0.85, tries = 0; tries < 6; tries++) {
+    const c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    const ctx = c.getContext("2d")!;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(bmp, 0, 0, w, h);
+    const url = c.toDataURL("image/jpeg", q);
+    if (url.length * 0.75 <= 1_000_000) return url;
+    if (q > 0.65) q -= 0.1;
+    else { w = Math.round(w * 0.75); h = Math.round(h * 0.75); }
+  }
+  throw new Error("That picture is too big.");
+}
+
+function useShots() {
+  const [images, setImages] = useState<string[]>([]);
+  const [over, setOver] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const add = async (files: Blob[]) => {
+    const pics = files.filter((f) => /^image\/(png|jpeg|webp|gif)$/.test(f.type));
+    if (!pics.length) return;
+    setNote(null);
+    const room = MAX_SHOTS - images.length;
+    if (room <= 0) { setNote(`Up to ${MAX_SHOTS} pictures a note.`); return; }
+    if (pics.length > room) setNote(`Up to ${MAX_SHOTS} pictures a note, so ${room === 1 ? "only the first was" : `only the first ${room} were`} added.`);
+    const out: string[] = [];
+    for (const f of pics.slice(0, room)) {
+      try { out.push(await toJpeg(f)); } catch { setNote("One picture couldn’t be read. Try a PNG or JPEG."); }
+    }
+    setImages((cur) => [...cur, ...out].slice(0, MAX_SHOTS));
+  };
+  return {
+    images,
+    over,
+    note,
+    add,
+    remove: (i: number) => setImages((cur) => cur.filter((_, j) => j !== i)),
+    onPaste: (e: React.ClipboardEvent) => {
+      // files is the steadiest list across Chrome, Safari and Firefox; items is the fallback.
+      const cd = e.clipboardData;
+      const files = cd.files.length ? [...cd.files] : ([...cd.items].filter((x) => x.kind === "file").map((x) => x.getAsFile()).filter(Boolean) as File[]);
+      if (files.some((f) => f.type.startsWith("image/"))) { e.preventDefault(); void add(files); }
+    },
+    dropProps: {
+      onDragOver: (e: React.DragEvent) => { if ([...e.dataTransfer.types].includes("Files")) { e.preventDefault(); setOver(true); } },
+      onDragLeave: (e: React.DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false); },
+      onDrop: (e: React.DragEvent) => { if (!e.dataTransfer.files.length) return; e.preventDefault(); setOver(false); void add([...e.dataTransfer.files]); },
+    },
+  };
+}
+
+function Shots({ shots }: { shots: ReturnType<typeof useShots> }) {
+  const pick = useRef<HTMLInputElement>(null);
+  return (
+    <div className="cap-shots">
+      {shots.images.map((src, i) => (
+        <span key={i} className="cap-thumb">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={src} alt={`Screenshot ${i + 1}`} />
+          <button type="button" className="cap-x" onClick={() => shots.remove(i)} aria-label={`Remove screenshot ${i + 1}`}><X size={12} strokeWidth={2.6} /></button>
+        </span>
+      ))}
+      {shots.images.length < MAX_SHOTS && (
+        <button type="button" className="btn ghost sm" onClick={() => pick.current?.click()}><ImagePlus size={14} />{shots.images.length ? "Add another" : "Add a screenshot"}</button>
+      )}
+      <span className="small muted">{shots.note ?? (shots.images.length ? "" : "or paste or drop one here")}</span>
+      <input ref={pick} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onChange={(e) => { void shots.add([...(e.target.files ?? [])]); e.target.value = ""; }} />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { Lightbulb } from "lucide-react";
+
 import { Avatar, Dots, Empty, fbOf, first, testerOf, useStore } from "../ui";
 
 export default function IdeasPage() {
@@ -20,7 +20,7 @@ export default function IdeasPage() {
         </div>
       </div>
       {!themes.length ? (
-        <div className="panel"><Empty icon={<Lightbulb size={20} />} title="No ideas yet">When a tester suggests something, it lands here as a theme.</Empty></div>
+        <div className="panel"><Empty title="No ideas yet">When a tester suggests something, it lands here as a theme.</Empty></div>
       ) : (
         <div className="grid-3">
           {themes.map(({ g, members }) => (

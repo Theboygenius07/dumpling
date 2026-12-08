@@ -23,8 +23,8 @@ export function ensureSources(s: Store, demo = false) {
 export function envFrom(ua: string): Tester["env"] {
   const v = (re: RegExp) => ua.match(re)?.[1]?.split(".")[0];
   const browser = /Edg\//.test(ua) ? `Edge ${v(/Edg\/([\d.]+)/) ?? ""}` : /Firefox\//.test(ua) ? `Firefox ${v(/Firefox\/([\d.]+)/) ?? ""}` : /Chrome\//.test(ua) ? `Chrome ${v(/Chrome\/([\d.]+)/) ?? ""}` : /Safari\//.test(ua) ? `Safari ${v(/Version\/([\d.]+)/) ?? ""}` : "Browser";
-  const os = /iPhone|iPad/.test(ua) ? "iOS" : /Android/.test(ua) ? "Android" : /Mac OS X/.test(ua) ? "macOS" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "—";
-  const device = /iPad/.test(ua) ? "iPad" : /iPhone/.test(ua) ? "iPhone" : /Android/.test(ua) ? "Android phone" : /Mac/.test(ua) ? "Mac" : /Windows/.test(ua) ? "PC" : "—";
+  const os = /iPhone|iPad/.test(ua) ? "iOS" : /Android/.test(ua) ? "Android" : /Mac OS X/.test(ua) ? "macOS" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "Unknown";
+  const device = /iPad/.test(ua) ? "iPad" : /iPhone/.test(ua) ? "iPhone" : /Android/.test(ua) ? "Android phone" : /Mac/.test(ua) ? "Mac" : /Windows/.test(ua) ? "PC" : "Unknown";
   return { browser: browser.trim(), os, device };
 }
 

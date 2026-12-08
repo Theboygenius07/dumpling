@@ -47,7 +47,7 @@ export async function signUp(email: string, name: string, password: string, opts
   // Guests never count as the first account.
   const first = !opts.guest && (await db().list<User>("users")).filter((x) => !x.data.email.endsWith("@demo.dumpling")).length === 0;
   const user = await db().tx(async (t) => {
-    if (await t.get("emails", e)) throw new AuthError("There’s already an account with that email — sign in instead.");
+    if (await t.get("emails", e)) throw new AuthError("There’s already an account with that email. Sign in instead.");
     const u: User = { id: `u_${randomBytes(6).toString("hex")}`, email: e, name: name.trim().slice(0, 60), ...(await hashPassword(password)), createdAt: new Date().toISOString() };
     await t.put("users", u.id, u);
     await t.put("emails", e, { userId: u.id });
@@ -176,4 +176,90 @@ export async function usersById(ids: string[]): Promise<PublicUser[]> {
     if (u) out.push(publicUser(u));
   }
   return out;
+}
+
+// ---------- the account itself ----------
+//   resets/<hash>   a password-reset link: the email holds the token, the store only its hash
+
+type Reset = { userId: string; expiresAt: string };
+const RESET_MINUTES = 60;
+
+export async function checkPassword(u: User, pw: string): Promise<boolean> {
+  const { hash } = await hashPassword(pw, Buffer.from(u.salt, "hex"));
+  return timingSafeEqual(Buffer.from(hash, "hex"), Buffer.from(u.hash, "hex"));
+}
+
+export async function setPassword(userId: string, pw: string) {
+  if (pw.length < 8) throw new AuthError("Use at least 8 characters for the password.");
+  const next = await hashPassword(pw);
+  await db().tx(async (t) => {
+    const u = await t.get<User>("users", userId);
+    if (!u) throw new AuthError("That account no longer exists.");
+    await t.put("users", userId, { ...u, ...next });
+  });
+}
+
+export async function renameUser(userId: string, name: string) {
+  if (!name.trim()) throw new AuthError("Tell us your name.");
+  await db().tx(async (t) => {
+    const u = await t.get<User>("users", userId);
+    if (u) await t.put("users", userId, { ...u, name: name.trim().slice(0, 60) });
+  });
+}
+
+/** Sign this person out on every device, except (optionally) the session making the request. */
+export async function endAllSessions(userId: string, keep?: Request) {
+  const token = keep ? cookieOf(keep, SESSION_COOKIE) : null;
+  const kept = token ? sha(token) : null;
+  for (const { id, data } of await db().list<Session>("sessions")) if (data.userId === userId && id !== kept) await db().del("sessions", id);
+}
+
+/** Make a reset link for this email, if it has an account. Always takes about as long either way. */
+export async function startReset(email: string): Promise<string | null> {
+  const hit = await db().get<{ userId: string }>("emails", norm(email));
+  const token = randomBytes(32).toString("base64url");
+  if (!hit) return null;
+  const u = await db().get<User>("users", hit.userId);
+  if (!u || u.email.endsWith("@demo.dumpling")) return null;
+  await db().put<Reset>("resets", sha(token), { userId: u.id, expiresAt: new Date(Date.now() + RESET_MINUTES * 60_000).toISOString() });
+  return token;
+}
+
+export async function resetValid(token: string): Promise<boolean> {
+  const r = token ? await db().get<Reset>("resets", sha(token)) : null;
+  return !!r && r.expiresAt > new Date().toISOString();
+}
+
+/** Use a reset link once: set the new password and sign out every other device. */
+export async function finishReset(token: string, pw: string): Promise<User> {
+  const r = token ? await db().get<Reset>("resets", sha(token)) : null;
+  if (!r || r.expiresAt < new Date().toISOString()) throw new AuthError("That link has expired. Ask for a new one.");
+  await setPassword(r.userId, pw);
+  await db().del("resets", sha(token));
+  await endAllSessions(r.userId);
+  const u = await db().get<User>("users", r.userId);
+  if (!u) throw new AuthError("That account no longer exists.");
+  return u;
+}
+
+/** Remove an account: its memberships, sessions and sign-in. Workspaces it alone manages must be handed on first. */
+export async function deleteUser(userId: string) {
+  const u = await db().get<User>("users", userId);
+  if (!u) return;
+  for (const ws of await workspacesOf(userId)) {
+    const ms = await membersOf(ws);
+    const me = ms.find((m) => m.userId === userId);
+    if (me?.role === "manager" && ms.filter((m) => m.role === "manager").length === 1 && ms.length > 1)
+      throw new AuthError("You’re the only manager of a workspace with other people in it. Make someone else a manager first.");
+  }
+  for (const ws of await workspacesOf(userId)) {
+    await db().tx(async (t) => {
+      const m = (await t.get<Members>("members", ws)) ?? { members: [] };
+      await t.put("members", ws, { members: m.members.filter((x) => x.userId !== userId) });
+    });
+  }
+  await endAllSessions(userId);
+  await db().del("userws", userId);
+  await db().del("emails", u.email);
+  await db().del("users", userId);
 }

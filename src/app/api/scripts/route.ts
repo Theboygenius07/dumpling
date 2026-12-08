@@ -25,7 +25,7 @@ export async function POST(req: Request) {
       });
       const kept = new Set(next.flatMap((x) => x.steps.map((st) => st.id)));
       const lost = s.feedback.find((f) => f.stepId && !kept.has(f.stepId));
-      if (lost) throw new Error("A step testers have reported on can’t be deleted — edit its words instead.");
+      if (lost) throw new Error("A step testers have reported on can’t be deleted. Edit its words instead.");
       s.scripts = next;
       return next;
     });

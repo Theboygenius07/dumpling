@@ -1,32 +1,36 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { ArrowRight } from "lucide-react";
-import { Dots, DumplingMark } from "./ui";
+import { Avatar, Bun, Dots } from "./ui";
+import { Band, Kicker, SiteFoot, SiteNav, useDemo } from "./SiteChrome";
+import { PLANS } from "@/lib/plans";
 
-// The marketing site: Linear's grammar. A quiet nav, a left-aligned hero, the
-// real product in a frame, a two-tone statement, figures, then feature by feature.
+// The marketing site, drawn as a blueprint: a paper column between two hairline
+// rails, every section a band with a "+" where its line meets the rails. The real
+// product sits in the frames, in whichever theme the reader has picked.
 // Everything is simply there: no entrance or scroll-reveal motion.
 
-function useDemo() {
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const go = async () => {
-    setBusy(true); setErr(null);
-    const r = await fetch("/api/auth/demo", { method: "POST" }).catch(() => null);
-    if (r?.ok) location.href = "/insights";
-    else { setErr("The demo didn’t open. Try again in a moment."); setBusy(false); }
-  };
-  return { busy, err, go };
+const FEATURES = [
+  { id: "testing", kicker: "Test", title: "Guide every\ntest run", body: "Testers follow your script step by step and say what went wrong in their own words. Their setup comes attached. Dumpling asks one short question when something’s missing.", img: "test", alt: "A tester writing what went wrong, with Dumpling replying beside it" },
+  { id: "review", kicker: "Review", title: "Review one case\nat a time", body: "Reports of the same bug, in different words, become one case. See how sure Dumpling is, and why, then decide. Nothing is approved in bulk.", img: "review-maybe", alt: "A report Dumpling isn’t sure about, with its reasons for and against" },
+  { id: "tickets", kicker: "Ship", title: "Hand developers\nclear tickets", body: "Steps, expected and actual, every tester’s setup and their exact words, ready for GitHub or Jira.", img: "ticket", alt: "A ticket with steps, expected and actual, and every reporter" },
+  { id: "connect", kicker: "Connect", title: "Collect feedback\nfrom inside your app", body: "One line adds a feedback button to any web app. Real users’ notes land in the same queue as your testers’.", img: "connect", alt: "Connections with their keys, the widget snippet and a live preview" },
+  { id: "insights", kicker: "Insights", title: "Understand the\nwhole cycle", body: "Where testing hurts, where every note went, and whether every tester heard back.", img: "insights", alt: "Insights across the test cycle" },
+];
+
+/** A screenshot of the product, taken in both themes; the page shows the one that matches. */
+function Shot({ name, alt, eager = false }: { name: string; alt: string; eager?: boolean }) {
+  const load = eager ? "eager" : "lazy";
+  return (
+    <div className="site-shot">
+      <img className="shot-light" src={`/site/light/${name}.jpg`} alt={alt} width={2880} height={1800} loading={load} />
+      <img className="shot-dark" src={`/site/dark/${name}.jpg`} alt={alt} width={2880} height={1800} loading={load} />
+    </div>
+  );
 }
 
-const FEATURES = [
-  { id: "testing", kicker: "Test", title: "Guide every\ntest run", body: "Testers follow your script step by step and say what went wrong in their own words. Their setup comes attached. Dumpling asks one short question when something’s missing.", img: "/site/test.jpg", alt: "A tester writing what went wrong, with Dumpling replying beside it" },
-  { id: "review", kicker: "Review", title: "Review one case\nat a time", body: "Reports of the same bug, in different words, become one case. See how sure Dumpling is, and why, then decide. Nothing is approved in bulk.", img: "/site/review-maybe.jpg", alt: "A report Dumpling isn’t sure about, with its reasons for and against" },
-  { id: "tickets", kicker: "Ship", title: "Hand developers\nclear tickets", body: "Steps, expected and actual, every tester’s setup and their exact words, ready for GitHub or Jira.", img: "/site/ticket.jpg", alt: "A ticket with steps, expected and actual, and every reporter" },
-  { id: "connect", kicker: "Connect", title: "Collect feedback\nfrom inside your app", body: "One line adds a feedback button to any web app. Real users’ notes land in the same queue as your testers’.", img: "/site/connect.jpg", alt: "Connections with their keys, the widget snippet and a live preview" },
-  { id: "insights", kicker: "Insights", title: "Understand the\nwhole cycle", body: "Where testing hurts, where every note went, and whether every tester heard back.", img: "/site/insights.jpg", alt: "Insights across the test cycle" },
-];
+const lines = (t: string) => t.split("\n").map((l, i) => <span key={i}>{l}<br /></span>);
 
 export default function Site() {
   const demo = useDemo();
@@ -50,70 +54,84 @@ export default function Site() {
   }, []);
   return (
     <div className="site">
-      <header className="site-nav">
-        <div className="site-wrap site-nav-in">
-          <Link href="/" className="site-logo"><span className="ws-mark"><DumplingMark size={20} /></span>Dumpling</Link>
-          <nav className="site-links">
-            <a href="#testing">Product</a><a href="#how">How it works</a><a href="#connect">Connect</a><a href="#insights">Insights</a>
-            <a href="https://github.com/Theboygenius07/dumpling">GitHub</a>
-          </nav>
-          <div className="site-auth"><Link href="/signin" className="site-login">Log in</Link><Link href="/signup" className="site-btn">Sign up</Link></div>
-        </div>
-      </header>
+      <SiteNav home />
 
-      <section className="site-wrap site-hero">
-        <h1>Get clear feedback<br />from every tester</h1>
-        <div className="site-hero-row">
-          <p>Built for user acceptance testing. Testers write in their own words. You approve every ticket.</p>
-          <button className="site-new" onClick={demo.go} disabled={demo.busy}><span>Demo</span>{demo.busy ? <Dots /> : <>Try it with chalk <ArrowRight size={13} /></>}</button>
-        </div>
-        <div className="site-hero-cta">
-          <button className="site-btn lg" onClick={demo.go} disabled={demo.busy}>{demo.busy ? <Dots /> : "Try the chalk demo"}</button>
-          <Link href="/signup" className="site-btn ghost lg">Start a workspace <ArrowRight size={14} /></Link>
-        </div>
-        {demo.err && <p className="site-err" role="alert">{demo.err}</p>}
-      </section>
-
-      <section className="site-wrap">
-        <div className="site-shot hero-shot"><img src="/site/review.jpg" alt="Dumpling’s review queue" width={2880} height={1800} /></div>
-      </section>
-
-      <section className="site-wrap site-statement" id="how">
-        <h2>A calmer way to run UAT. <span>Dumpling turns scattered tester notes into one clear queue, and leaves every decision to a person.</span></h2>
-      </section>
-
-      <section className="site-wrap site-figs">
-        <Fig n="0.1" title="Built for testers" body="Their own words, no forms. Browser, device and step come attached."><FigNotes /></Fig>
-        <Fig n="0.2" title="Folded by AI" body="Duplicates become one case, with every tester credited for what they saw."><FigFold /></Fig>
-        <Fig n="0.3" title="Decided by people" body="One case at a time. Every judgement shows its working and can be overruled."><FigDecide /></Fig>
-      </section>
-
-      {FEATURES.map((f) => (
-        <section key={f.id} id={f.id} className="site-wrap site-feature">
-          <div className="site-feature-head">
-            <div><span className="site-kicker">{f.kicker}</span><h2>{f.title.split("\n").map((l, i) => <span key={i}>{l}<br /></span>)}</h2></div>
-            <p>{f.body}</p>
+      <main>
+        <Band className="site-hero" label="Dumpling">
+          <Kicker n="01">UAT feedback, neatly folded</Kicker>
+          <h1>Get clear feedback from every <span className="hl-avs" aria-hidden><Avatar t={{ name: "Bayo Adeyemi" }} /><Avatar t={{ name: "Femi Lawal" }} /><Avatar t={{ name: "Esme Hart" }} /></span> tester</h1>
+          <p className="lede">Built for user acceptance testing. Testers write in their own words. You approve every ticket.</p>
+          <div className="site-hero-cta">
+            <button className="site-btn lg" onClick={demo.go} disabled={demo.busy}>{demo.busy ? <Dots /> : "Try the chalk demo"}</button>
+            <Link href="/signup" className="site-btn ghost lg">Start a workspace <ArrowRight size={15} /></Link>
           </div>
-          <div className="site-shot"><img src={f.img} alt={f.alt} width={2880} height={1800} /></div>
-        </section>
-      ))}
+          {demo.err && <p className="site-err" role="alert">{demo.err}</p>}
+        </Band>
 
-      <section className="site-wrap site-cta">
-        <h2>Get clear feedback.<br /><span>Starting with your next test cycle.</span></h2>
-        <div className="site-hero-cta">
-          <button className="site-btn lg" onClick={demo.go} disabled={demo.busy}>{demo.busy ? <Dots /> : "Try the chalk demo"}</button>
-          <Link href="/signup" className="site-btn ghost lg">Sign up <ArrowRight size={14} /></Link>
-        </div>
-      </section>
+        <Band className="site-fig-band" label="The product">
+          <figure className="hero-fig">
+            <Shot name="review" alt="Dumpling’s review queue" eager />
+            <figcaption><span>Fig 1</span>The review queue in the chalk demo: one case per problem, every tester’s own words, a ticket drafted and waiting for a person.</figcaption>
+          </figure>
+        </Band>
 
-      <footer className="site-foot">
-        <div className="site-wrap site-foot-in">
-          <div><span className="site-logo"><span className="ws-mark"><DumplingMark size={20} /></span>Dumpling</span><span>UAT feedback, neatly folded.</span></div>
-          <div><b>Product</b><a href="#testing">Run tests</a><a href="#review">Review</a><a href="#tickets">Tickets</a><a href="#connect">Connect your app</a></div>
-          <div><b>Try it</b><button onClick={demo.go}>The chalk demo</button><Link href="/signup">Sign up</Link><Link href="/signin">Log in</Link></div>
-          <div><b>Project</b><a href="https://github.com/Theboygenius07/dumpling">Source on GitHub</a><span>AI Studio Hackathon</span><span>UAT, Untangled</span></div>
-        </div>
-      </footer>
+        <Band id="how" className="site-statement">
+          <Kicker n="02">How it works</Kicker>
+          <h2>A calmer way to run UAT.</h2>
+          <p className="lede">Dumpling turns scattered tester notes into one clear queue, and leaves every decision to a person.</p>
+        </Band>
+
+        <Band className="site-figs-band" label="Three ideas">
+          <div className="site-figs">
+            <Fig n="2.1" title="Built for testers" body="Their own words, no forms. Browser, device and step come attached."><FigNotes /></Fig>
+            <Fig n="2.2" title="Folded by AI" body="Duplicates become one case, with every tester credited for what they saw."><FigFold /></Fig>
+            <Fig n="2.3" title="Decided by people" body="One case at a time. Every judgement shows its working and can be overruled."><FigDecide /></Fig>
+          </div>
+        </Band>
+
+        {FEATURES.map((f, i) => (
+          <Band key={f.id} id={f.id} className={`site-feature${i % 2 ? " flip" : ""}`}>
+            <div className="site-feature-text">
+              <Kicker n={String(i + 3).padStart(2, "0")}>{f.kicker}</Kicker>
+              <div>
+                <h2>{lines(f.title)}</h2>
+                <p>{f.body}</p>
+              </div>
+            </div>
+            <div className="site-feature-art"><Shot name={f.img} alt={f.alt} /></div>
+          </Band>
+        ))}
+
+        <Band id="pricing" className="site-plans">
+          <div className="site-plans-head">
+            <Kicker n="08">Pricing</Kicker>
+            <h2>Start free.<br />Then invite every tester you have.</h2>
+            <p className="lede">Every paid plan has unlimited testers and developers. You pay for products, AI-read notes and the managers who run UAT, and the free plan runs on plain rules that cost nothing.</p>
+          </div>
+          <div className="site-plan-strip">
+            {PLANS.map((p) => (
+              <Link key={p.id} href="/pricing" className="site-plan-col">
+                <b>{p.name}</b>
+                <span className="site-plan-price">{p.monthly === null ? <><small>From </small>£{p.yearly}<small> a month</small></> : p.monthly === 0 ? "£0" : <>£{p.monthly}<small> a month</small></>}</span>
+                <span>{p.blurb}</span>
+              </Link>
+            ))}
+          </div>
+          <div className="site-plans-foot"><Link href="/pricing" className="site-more">Compare plans: every limit, side by side <ArrowRight size={14} /></Link></div>
+        </Band>
+
+        <Band className="site-cta" label="Get started">
+          <Bun mood="happy" size={88} />
+          <h2>Get clear feedback.</h2>
+          <p className="lede">Starting with your next test cycle.</p>
+          <div className="site-hero-cta">
+            <button className="site-btn lg" onClick={demo.go} disabled={demo.busy}>{demo.busy ? <Dots /> : "Try the chalk demo"}</button>
+            <Link href="/signup" className="site-btn ghost lg">Sign up <ArrowRight size={15} /></Link>
+          </div>
+        </Band>
+      </main>
+
+      <SiteFoot home />
     </div>
   );
 }
@@ -121,7 +139,7 @@ export default function Site() {
 function Fig({ n, title, body, children }: { n: string; title: string; body: string; children: React.ReactNode }) {
   return (
     <div className="site-fig">
-      <span className="site-fig-n">FIG {n}</span>
+      <span className="site-fig-n">Fig {n}</span>
       <div className="site-fig-art">{children}</div>
       <h3>{title}</h3>
       <p>{body}</p>
@@ -136,7 +154,7 @@ const slab = (x: number, y: number, w: number, d: number, z: number) => [iso(x, 
 function FigNotes() {
   return (
     <svg viewBox="0 0 200 160" className="fig-svg">
-      {[0, 14, 28, 42].map((z, i) => <polygon key={z} points={slab(-30, -30, 70, 52, z - 20)} className={`layer${i === 3 ? " hi" : ""}`} style={{ "--i": i } as React.CSSProperties} />)}
+      {[0, 14, 28, 42].map((z, i) => <polygon key={z} points={slab(-30, -30, 70, 52, z - 20)} className={`layer${i === 3 ? " hi fill" : " fill"}`} style={{ "--i": i } as React.CSSProperties} />)}
       <g className="layer" style={{ "--i": 3 } as React.CSSProperties}>{[0, 1, 2].map((r) => <polyline key={r} points={`${iso(-22, -18 + r * 12, 22)} ${iso(26 - r * 9, -18 + r * 12, 22)}`} className="ln" />)}</g>
     </svg>
   );
@@ -146,9 +164,9 @@ function FigFold() {
   return (
     <svg viewBox="0 0 200 160" className="fig-svg">
       {[-46, -23, 0, 23, 46].map((y) => <path key={y} className="flow" d={`M18 ${80 + y} C 70 ${80 + y}, 80 80, 116 80`} />)}
-      <polygon points={slab(14, -14, 30, 30, 18)} className="hi" />
-      <polygon points={[iso(14, 16, 18), iso(44, 16, 18), iso(44, 16, -6), iso(14, 16, -6)].join(" ")} />
-      <polygon points={[iso(44, -14, 18), iso(44, 16, 18), iso(44, 16, -6), iso(44, -14, -6)].join(" ")} />
+      <polygon points={slab(14, -14, 30, 30, 18)} className="hi fill" />
+      <polygon points={[iso(14, 16, 18), iso(44, 16, 18), iso(44, 16, -6), iso(14, 16, -6)].join(" ")} className="fill" />
+      <polygon points={[iso(44, -14, 18), iso(44, 16, 18), iso(44, 16, -6), iso(44, -14, -6)].join(" ")} className="fill" />
     </svg>
   );
 }
@@ -156,7 +174,7 @@ function FigFold() {
 function FigDecide() {
   return (
     <svg viewBox="0 0 200 160" className="fig-svg">
-      {[0, 1, 2].map((i) => <polygon key={i} points={slab(-40 + i * 34, -40 + i * 34, 26, 26, 0)} className={i === 1 ? "hi" : ""} />)}
+      {[0, 1, 2].map((i) => <polygon key={i} points={slab(-40 + i * 34, -40 + i * 34, 26, 26, 0)} className={i === 1 ? "hi fill" : "fill"} />)}
       <polyline points={`${iso(-3, 4, 4)} ${iso(5, 10, 4)} ${iso(18, -4, 4)}`} className="ok" />
     </svg>
   );

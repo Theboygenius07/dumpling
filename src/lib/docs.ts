@@ -25,7 +25,7 @@ export interface Docs extends Tx {
 // ---------- files ----------
 
 // On Vercel the project directory is read-only. Without a database, fall back to
-// the function's temporary disk so a demo still works — it does not survive a
+// the function's temporary disk so a demo still works; it does not survive a
 // restart, which is why a hosted install should set DATABASE_URL.
 const ROOT = process.env.VERCEL ? path.join(os.tmpdir(), "dumpling-data") : path.join(process.cwd(), "data");
 const safe = (s: string) => {
@@ -150,7 +150,7 @@ async function pgConn(url: string): Promise<Conn> {
   };
 }
 
-/** An embedded, in-memory Postgres — used to test the Postgres backend without a server. */
+/** An embedded, in-memory Postgres, used to test the Postgres backend without a server. */
 async function pgliteConn(): Promise<Conn> {
   const { PGlite } = await import("@electric-sql/pglite");
   const db = new PGlite();

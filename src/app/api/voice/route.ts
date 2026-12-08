@@ -33,7 +33,7 @@ export async function POST(req: Request) {
   const type = req.headers.get("content-type") ?? "";
   const ext = type.includes("mp4") || type.includes("aac") ? "m4a" : type.includes("ogg") ? "ogg" : "webm";
   const buf = Buffer.from(await req.arrayBuffer());
-  if (buf.length < 2000) return Response.json({ message: "That take was empty — check the microphone." }, { status: 400 });
+  if (buf.length < 2000) return Response.json({ message: "That take was empty. Check the microphone." }, { status: 400 });
   await fs.mkdir(DIR, { recursive: true });
   for (const f of await fs.readdir(DIR)) if (f.startsWith(`${slug(scene)}.`)) await fs.unlink(path.join(DIR, f));
   await fs.writeFile(path.join(DIR, `${slug(scene)}.${ext}`), buf);

@@ -3,7 +3,7 @@ import { db } from "./docs";
 
 // Integration tokens are encrypted at rest (AES-256-GCM). The key comes from
 // DUMPLING_SECRET; a local install without one generates its own and keeps it
-// beside the data — set DUMPLING_SECRET when hosting.
+// beside the data. Set DUMPLING_SECRET when hosting.
 // One promise per process, so two first-time calls can't each make a different key.
 let key: Promise<Buffer> | null = null;
 function keyOf(): Promise<Buffer> {

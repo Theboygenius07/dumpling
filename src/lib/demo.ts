@@ -1,7 +1,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { setProduct } from "./ai";
-import { seed } from "./seed";
+import { demoCapture, seed } from "./seed";
 import { ensureSources } from "./sources";
 import { triageAll } from "./triage";
 import type { Store } from "./types";
@@ -34,5 +34,6 @@ export async function demoStore(opts: { fresh?: boolean; sharedKey?: boolean } =
   s.sources = undefined;
   // The shared demo keeps the documented key; a visitor's private copy gets its own.
   ensureSources(s, !!opts.sharedKey);
+  demoCapture(s);
   return s;
 }

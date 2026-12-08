@@ -1,0 +1,129 @@
+/* Release sign-off: the readiness report, the decision and its history.
+   Calm rows, one display line for the call, and a print layout that reads as
+   a document. Everything is scoped to .so-page or to pages that contain it. */
+
+.so-ic { flex: none; }
+.so-ic.good { color: var(--green); }
+.so-ic.warn { color: var(--orange); }
+.so-ic.bad { color: var(--red); }
+
+/* the reading */
+.so-verdict { display: flex; align-items: center; gap: 14px; }
+.so-call { margin-top: 2px; font: 650 30px/1.15 var(--display); letter-spacing: -0.035em; color: var(--text); }
+.so-reasons, .so-notes { margin: 16px 0 0; padding: 0; list-style: none; }
+.so-reasons li { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 4px 0; border-top: 1px solid var(--border); font-weight: 500; }
+.so-reasons li:first-child { border-top: 0; }
+.so-clear { margin-top: 12px; color: var(--text-2); }
+.so-sub { margin-top: 20px; }
+.so-notes { margin-top: 6px; }
+.so-notes li { position: relative; padding: 3px 0 3px 16px; color: var(--text-2); font-size: var(--fs-sm); }
+.so-notes li::before { content: ""; position: absolute; left: 2px; top: 11px; width: 5px; height: 5px; border-radius: 50%; background: var(--border-3); }
+.so-rules { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); max-width: 760px; text-wrap: pretty; }
+
+/* sections */
+.so-sec { overflow: hidden; }
+.so-head { border-radius: var(--r-lg) var(--r-lg) 0 0; gap: 12px; flex-wrap: wrap; padding-top: 6px; padding-bottom: 6px; }
+.so-head h3 { font-size: var(--fs-md); color: var(--text); }
+.so-group { padding: 14px 16px 6px; font-size: var(--fs-xs); font-weight: 500; color: var(--text-3); border-top: 1px solid var(--border); }
+.so-sec > .so-group:first-of-type { border-top: 0; }
+.so-none { padding: 14px 16px; color: var(--text-2); font-size: var(--fs-sm); }
+.so-meta { flex: none; font-size: var(--fs-sm); color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.so-prow, .so-srow, .so-trow, .so-kv { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 16px; border-top: 1px solid var(--border); }
+.so-head + .so-prow, .so-head + .so-srow, .so-head + .so-kv, .so-group + .so-prow, .so-group + .so-trow { border-top: 0; }
+.so-prow { color: inherit; text-decoration: none; }
+.so-prow:hover { background: var(--hover); }
+.so-prow .id { flex: none; width: 64px; font-size: var(--fs-sm); font-weight: 500; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.so-prow .ttl { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.so-wit { width: 72px; text-align: right; }
+.so-kv { justify-content: space-between; font-size: var(--fs-md); }
+.so-kv .link { display: inline-flex; flex: none; align-items: center; gap: 4px; white-space: nowrap; }
+
+/* coverage: one square per step, its worst result */
+.so-sname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.so-sname b, .so-trow b { font-weight: 500; }
+.so-cells { display: inline-flex; flex: none; gap: 3px; }
+.so-cells i, .so-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; background: var(--active); box-shadow: inset 0 0 0 1px var(--border-2); }
+.so-cells i.passed, .so-legend i.passed { background: var(--green); box-shadow: none; }
+.so-cells i.failed, .so-legend i.failed { background: var(--red); box-shadow: none; }
+.so-cells i.off, .so-legend i.off { background: var(--orange); box-shadow: none; }
+.so-num { min-width: 84px; text-align: right; }
+.so-gap { width: 168px; text-align: right; overflow: hidden; text-overflow: ellipsis; }
+.so-age { width: 72px; text-align: right; }
+.so-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 10px 16px; border-top: 1px solid var(--border); background: var(--sub); }
+.so-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.so-legend i { width: 10px; height: 10px; }
+
+/* since the last sign-off */
+.so-since { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: var(--r-lg); box-shadow: inset 0 0 0 1px var(--border-2); background: var(--sub); color: var(--text-2); }
+.so-since b { color: var(--text); font-weight: 600; }
+.so-since.worse { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--orange) 45%, transparent); background: var(--warn-soft); color: var(--text); }
+
+/* the decision */
+.so-seg { max-width: 520px; margin-top: 16px; }
+.so-seg button { text-transform: none; }
+.so-accept { margin-top: 16px; display: grid; gap: 8px; }
+.so-warn { margin-top: 12px; color: var(--warn); font-weight: 500; }
+.so-signrow { margin-top: 16px; gap: 12px; }
+.so-ink { color: var(--text); font-weight: 500; }
+
+/* history */
+.so-hist { padding: 14px 16px; border-top: 1px solid var(--border); }
+.so-head + .so-hist { border-top: 0; }
+.so-note { margin: 8px 0 6px; white-space: pre-wrap; color: var(--text); max-width: 760px; }
+.so-better { color: var(--good); }
+.so-worse { color: var(--warn); }
+
+/* sharing */
+.so-share { display: flex; align-items: flex-end; gap: 8px; }
+.so-share .label { margin-bottom: 6px; }
+
+/* only on paper */
+.so-print-head, .so-sign { display: none; }
+
+@media screen and (max-width: 760px) {
+  .so-call { font-size: 26px; }
+  .so-prow, .so-srow, .so-trow { flex-wrap: wrap; row-gap: 4px; }
+  .so-prow .ttl, .so-sname { flex-basis: calc(100% - 100px); white-space: normal; }
+  .so-srow .so-sname { flex-basis: 100%; }
+  .so-wit, .so-gap, .so-age, .so-num { width: auto; min-width: 0; text-align: left; }
+  .so-trow .grow { flex-basis: calc(100% - 40px); }
+  .so-share { flex-wrap: wrap; }
+  .so-share .grow { flex-basis: 100%; }
+  .so-head .aside { margin-left: 0; text-align: left; }
+}
+
+@media print {
+  @page { size: A4; margin: 16mm 14mm; }
+  /* Paper is always light, whatever the screen's theme. */
+  html:has(.so-page), html:has(.so-page) body {
+    --bg: #fff; --sub: #faf8f5; --side: #fff; --raise: #fff; --hover: transparent; --active: #ece8e1;
+    --text: #1c1914; --text-2: #4a453f; --text-3: #6c665e;
+    --border: rgba(48, 36, 20, 0.14); --border-2: rgba(48, 36, 20, 0.2); --border-3: rgba(48, 36, 20, 0.3);
+    --warn-soft: #fdf2e7; --lift: none;
+    color-scheme: light !important;
+    background: #fff !important; color: var(--text);
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  html:has(.so-page) .side, html:has(.so-page) .ph, html:has(.so-page) .scrim, html:has(.so-page) .toast, .so-page .so-actions, .so-page .so-decide { display: none !important; }
+  html:has(.so-page) .app { display: block; }
+  html:has(.so-page) .main { margin: 0; box-shadow: none; border-radius: 0; min-height: 0; }
+  html:has(.so-page) .content { padding: 0; }
+  .so-page { max-width: none; }
+  .so-page .head p { max-width: none; }
+  .so-page .panel { box-shadow: 0 0 0 1px var(--border); }
+  /* The app's narrow-screen rules would otherwise apply to paper's width. */
+  .so-page .so-head { flex-wrap: nowrap; }
+  .so-page .so-head .aside { flex-basis: auto; margin-left: auto; text-align: right; }
+  .so-print-head { display: flex; align-items: center; gap: 8px; padding-bottom: 10px; margin-bottom: 18px; border-bottom: 1px solid var(--border); font-size: 11px; color: var(--text-3); }
+  .so-sec, .so-reading, .so-hist, .so-since { break-inside: avoid; }
+  .so-prow, .so-srow, .so-trow { break-inside: avoid; }
+  .so-prow .ttl, .so-sname { white-space: normal; }
+  .so-sign { display: block; margin-top: 24px; padding-top: 16px; border-top: 2px solid var(--text); break-inside: avoid; }
+  .so-sign dl { display: grid; grid-template-columns: 120px 1fr; gap: 6px 16px; margin: 12px 0 0; }
+  .so-sign dt { color: var(--text-3); }
+  .so-sign dd { margin: 0; }
+  .so-pre { white-space: pre-wrap; }
+  .so-lines { display: grid; grid-template-columns: 2fr 2fr 1fr; gap: 24px; margin-top: 40px; }
+  .so-lines div { border-top: 1px solid var(--text-2); padding-top: 4px; font-size: 11px; color: var(--text-3); }
+}

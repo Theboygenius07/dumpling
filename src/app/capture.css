@@ -1,0 +1,56 @@
+/* What a note brings with it: screenshots, the app's console and failed
+   requests, a replay. Used by the test runner (adding pictures) and by Review
+   (seeing them). Tokens only, so light and dark both work. */
+
+/* ---------- adding pictures in the test runner ---------- */
+.cap-drop { border-radius: var(--r-md); outline: 1px dashed transparent; outline-offset: 6px; }
+.cap-drop.over { outline-color: var(--accent); }
+.cap-shots { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; min-height: 30px; }
+.cap-thumb { position: relative; width: 76px; height: 50px; flex: none; border-radius: var(--r-sm); overflow: hidden; background: var(--sub); box-shadow: 0 0 0 1px var(--border-2); }
+.cap-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.cap-x { position: absolute; top: 3px; right: 3px; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: var(--bg); color: var(--text); box-shadow: 0 0 0 1px var(--border-2); cursor: pointer; }
+.cap-x:hover { color: var(--red); }
+
+/* ---------- on a report ---------- */
+.cap { margin-top: 10px; }
+.cap-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cap-shot { display: block; width: 120px; height: 75px; flex: none; padding: 0; border: 0; border-radius: var(--r-sm); overflow: hidden; background: var(--sub); box-shadow: 0 0 0 1px var(--border-2); cursor: zoom-in; }
+.cap-shot img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top left; }
+.cap-shot:hover, .cap-shot:focus-visible { box-shadow: 0 0 0 1px var(--accent); }
+.cap-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 0; border-radius: var(--r-sm); background: transparent; box-shadow: inset 0 0 0 1px var(--border-2); color: var(--text-2); font: inherit; font-size: var(--fs-xs); font-weight: 500; cursor: pointer; }
+.cap-chip svg { color: var(--text-3); }
+.cap-chip:hover { background: var(--hover); color: var(--text); }
+.cap-chip.on { background: var(--raise-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--border-3); }
+.cap-chip-n { font-family: var(--mono); font-weight: 400; color: var(--text-3); }
+.cap-src { display: inline-flex; flex: none; text-decoration: none; }
+.cap-src:hover .pill { color: var(--text); box-shadow: inset 0 0 0 1px var(--border-3); }
+
+.cap-panel { margin-top: 8px; padding: 8px 10px; border-radius: var(--r-md); background: var(--sub); box-shadow: inset 0 0 0 1px var(--border); }
+.cap-log { max-height: 240px; overflow: auto; padding: 6px 10px; }
+.cap-log table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 11.5px; line-height: 1.5; }
+.cap-log td { padding: 3px 12px 3px 0; vertical-align: top; }
+.cap-log td:last-child { padding-right: 0; }
+.cap-log tr + tr td { border-top: 1px solid var(--border); }
+.cap-t { white-space: nowrap; color: var(--text-3); }
+.cap-k { white-space: nowrap; color: var(--text-2); }
+.cap-log tr.bad .cap-k { color: var(--red); }
+.cap-log tr.warn .cap-k { color: var(--orange); }
+.cap-m { color: var(--text); word-break: break-word; }
+.cap-ms { color: var(--text-3); }
+
+/* The player keeps the colours of the page it recorded, so it sits on white in both themes. */
+.cap-replay { padding: 0; overflow: hidden; background: #fff; }
+.cap-replay > .row, .cap-replay > p { padding: 10px 12px; }
+.cap-replay > .row .small.muted, .cap-replay > p.small.muted { color: #6c665e; }
+.cap-player { min-height: 0; }
+.cap-foot { border-top: 1px solid rgba(28, 25, 20, 0.08); }
+
+/* ---------- a screenshot, full size ---------- */
+.cap-box { position: fixed; inset: 0; z-index: 120; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 20px; background: var(--scrim); }
+.cap-box-bar { display: flex; align-items: center; gap: 8px; width: min(100%, 1120px); padding: 6px 6px 6px 12px; border-radius: var(--r-md); background: var(--bg); box-shadow: 0 0 0 1px var(--border-2); color: var(--text-2); }
+.cap-box img { display: block; max-width: min(100%, 1120px); max-height: calc(100vh - 110px); border-radius: var(--r-md); box-shadow: 0 0 0 1px var(--border-2), 0 20px 50px -12px rgba(0, 0, 0, 0.45); background: #fff; }
+
+@media (max-width: 640px) {
+  .cap-shot { width: 96px; height: 60px; }
+  .cap-log table { font-size: 11px; }
+}

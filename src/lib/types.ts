@@ -29,8 +29,17 @@ export type Analysis = {
   options: string[]; // one-tap answers for that question
   severity: Severity;
   severityWhy: string;
-  facts: string[]; // short, atomic facts — used to show what each witness adds
+  facts: string[]; // short, atomic facts, used to show what each witness adds
   by: "model" | "rules";
+};
+
+export type Attachment = {
+  id: string; // media id: db().get("media", id)
+  kind: "screenshot" | "console" | "network" | "replay";
+  bytes: number;
+  at: string;
+  /** e.g. "3 errors", "42s", "1280×800" */
+  label?: string;
 };
 
 export type Message = {
@@ -41,6 +50,8 @@ export type Message = {
   question?: boolean; // the tester is asked something
   options?: string[];
   answered?: boolean;
+  /** Set when the question asks them to check a fixed ticket again: that ticket's id. */
+  retest?: string;
 };
 
 export type FeedbackStatus =
@@ -60,7 +71,20 @@ export type Feedback = {
   text: string;
   at: string;
   source: "tester" | "chalk-report" | "app";
-  origin?: { sourceId: string; page?: string | null; rating?: number | null; errors?: string[] };
+  origin?: {
+    sourceId: string;
+    page?: string | null;
+    rating?: number | null;
+    errors?: string[];
+    /** Where it came from when it isn't our widget: "intercom", "zendesk", "slack", "email", "webhook"... */
+    provider?: string;
+    /** The other tool's own id for it, so a resend never makes a second note. */
+    externalId?: string;
+    /** A link back to it in the other tool. */
+    url?: string;
+  };
+  /** Screenshots, console and network logs, replays. The bytes live in the "media" collection. */
+  attachments?: Attachment[];
   sameAs: string | null; // the tester themselves said "same as this one"
   notSame?: string[]; // ...or "mine's different"
   analysis: Analysis | null;
@@ -115,9 +139,17 @@ export type Ticket = TicketDraft & {
   approvedBy: string;
   draftedBy: "model" | "rules";
   edited: string[]; // which fields the manager changed from the draft
-  status: "open" | "in-progress" | "fixed";
-  pushed?: { github?: { url: string; ref: string }; jira?: { url: string; ref: string } };
+  /** fixed: the developer says so. verified: the people who saw it say it's gone. reopened: one of them still sees it. */
+  status: "open" | "in-progress" | "fixed" | "verified" | "reopened";
+  pushed?: Partial<Record<Tracker, Pushed>>;
+  /** Asked of each witness once the ticket is fixed. Keyed by tester id. */
+  retest?: { askedAt: string; results: Record<string, { at: string; ok: boolean; note?: string }> };
+  /** Status changes, from people here or from the tracker. */
+  history?: { at: string; by: string; from: Ticket["status"]; to: Ticket["status"]; via?: Tracker | "dumpling" }[];
 };
+
+export type Tracker = "github" | "jira" | "linear" | "azure";
+export type Pushed = { url: string; ref: string; state?: string; syncedAt?: string };
 
 export type Decision = {
   id: string;
@@ -132,7 +164,9 @@ export type Decision = {
     | "ask"
     | "answer"
     | "thank"
-    | "reopen";
+    | "reopen"
+    | "retest"
+    | "sign-off";
   target: string; // group or feedback id
   aiSaid: string;
   humanSaid: string;
@@ -140,7 +174,32 @@ export type Decision = {
 };
 
 /** Somewhere feedback comes from besides scripted testing: an app's widget, an API, chalk's own reports. */
-export type Source = { id: string; name: string; kind: "widget" | "api" | "chalk"; key: string; createdAt: string; count: number; lastAt: string | null };
+export type SourceKind = "widget" | "api" | "chalk" | "webhook" | "email" | "slack" | "intercom" | "zendesk" | "typeform" | "csv";
+export type Source = {
+  id: string;
+  name: string;
+  kind: SourceKind;
+  key: string;
+  createdAt: string;
+  count: number;
+  lastAt: string | null;
+  /** Per-kind settings, e.g. a webhook's field mapping or the Slack channel. No secrets. */
+  config?: Record<string, string>;
+  /** A signing secret from the other tool, sealed with lib/secrets. Never sent to the browser. */
+  secret?: string;
+  paused?: boolean;
+};
+
+/** "Can we release?", answered by a named person, with the evidence it was answered on. */
+export type Signoff = {
+  id: string;
+  at: string;
+  by: string; // user id
+  name: string; // their name at the time
+  decision: "go" | "go-with-risks" | "no-go";
+  note: string;
+  snapshot: Record<string, unknown>; // the readiness numbers when they decided
+};
 
 /** One cycle of one product's workspace. Dumpling is product-agnostic: chalk is just the first workspace. */
 export type Cycle = { id: string; name: string; product: string; productAbout?: string; ticketPrefix?: string; productUrl: string; startedAt: string; endsAt: string };
@@ -157,4 +216,5 @@ export type Store = {
   nextTicket: number;
   manager: string;
   sources?: Source[];
+  signoffs?: Signoff[];
 };

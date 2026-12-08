@@ -1,11 +1,20 @@
 "use client";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useState } from "react";
 import { Check } from "lucide-react";
 import type { Analysis, Feedback, Group, Kind, Link, Severity, Store, Tester, Ticket } from "@/lib/types";
 
 export type WorkspaceRef = { id: string; name: string; createdAt: string };
 export type Me = { id: string; email: string; name: string; role: "manager" | "tester" | "developer"; testerId: string | null };
-export type State = Store & { model: boolean; workspace: string; workspaces: WorkspaceRef[]; me: Me; demo: boolean };
+export type TeamSummary = {
+  id: string; name: string; demo: boolean; plan: "free" | "team" | "business" | "enterprise"; planName: string;
+  status: "none" | "trialing" | "active" | "past_due" | "canceled" | "incomplete";
+  trialEnd: string | null; cancelAtPeriodEnd: boolean; admin: boolean;
+  ai: { used: number; cap: number; reason: "ok" | "free" | "spent" | "nokey" };
+  /** Join requests waiting for this person to review. */
+  requests?: number;
+};
+export type Setup = { scripts: number; testers: number; connected: boolean; decided: number };
+export type State = Store & { model: boolean; workspace: string; workspaces: WorkspaceRef[]; me: Me; demo: boolean; team: TeamSummary | null; setup?: Setup };
 
 // ---------- one store, one poll, for the whole app ----------
 
@@ -21,6 +30,9 @@ type Ctx = {
   toast: (msg: string) => void;
 };
 const StoreCtx = createContext<Ctx | null>(null);
+/** Pages anyone can open without signing in; they don't poll the app's state. */
+export const PUBLIC = /^\/(signin|signup|forgot|reset|pricing|terms|privacy|voice|preview)(\/|$)/;
+let lastUpgrade = "";
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [s, setS] = useState<State | null>(null);
@@ -35,7 +47,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!res) return null;
     // Signed out (or the session ended elsewhere): go to sign-in, unless already on an account page.
     if (res.status === 401) {
-      if (location.pathname !== "/" && !/^\/(signin|signup)/.test(location.pathname)) location.href = `/signin?next=${encodeURIComponent(location.pathname)}`;
+      if (location.pathname !== "/" && !PUBLIC.test(location.pathname)) location.href = `/signin?next=${encodeURIComponent(location.pathname)}`;
       return null;
     }
     const r = await res.json().catch(() => null);
@@ -50,7 +62,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     try { const saved = localStorage.getItem("dumpling.tester"); if (saved) setTester(saved); } catch {}
-    if (location.pathname === "/" || /^\/(signin|signup)/.test(location.pathname)) return;
+    if (location.pathname === "/" || PUBLIC.test(location.pathname)) return;
     refresh();
     const t = setInterval(refresh, 4000);
     return () => clearInterval(t);
@@ -73,11 +85,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [refresh]);
 
   // Who you test as. In the demo a manager may act as one of the sample testers;
-  // everyone else is always themselves — the server enforces the same rule.
+  // everyone else is always themselves; the server enforces the same rule.
   const acting = !!s && s.demo && s.me.role === "manager";
   const samples = s ? s.testers.filter((t) => !t.userId && t.id.startsWith("t_")) : [];
   const effectiveTester = !s ? testerId : acting ? (samples.some((t) => t.id === testerId) ? testerId : samples[0]?.id ?? s.me.testerId ?? "") : s.me.testerId ?? "";
-  const value = useMemo(() => ({ s, empty, me, workspaces, switchTo, refresh, testerId: effectiveTester, setTesterId, toast: setMsg }), [s, empty, me, workspaces, switchTo, refresh, effectiveTester, setTesterId]);
+  const value = useMemo(() => ({ s, empty, me, workspaces, switchTo, refresh, testerId: effectiveTester, setTesterId, toast: (m: string) => { if (m !== lastUpgrade) setMsg(m); } }), [s, empty, me, workspaces, switchTo, refresh, effectiveTester, setTesterId]);
   return (
     <StoreCtx.Provider value={value}>
       {children}
@@ -97,12 +109,55 @@ export function useStore() {
   return c;
 }
 
+/** A plan limit was reached: the server says so with 402 and `upgrade: true`, and the app offers an upgrade. */
+export type Limit = { kind: "testers" | "managers" | "workspaces" | "integrations" | "ai" | "export" | "api"; max: number; plan: string };
+export class UpgradeError extends Error {
+  constructor(message: string, public limit: Limit) { super(message); }
+}
+export const askUpgrade = (message: string, limit: Limit) => (lastUpgrade = message, dispatchEvent(new CustomEvent("dumpling:upgrade", { detail: { message, limit } })));
+
 export async function post<T = unknown>(url: string, body: unknown): Promise<T> {
   const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
+  if (r.status === 402 && (j as { upgrade?: boolean }).upgrade) {
+    const { message, limit } = j as { message: string; limit: Limit };
+    askUpgrade(message, limit);
+    throw new UpgradeError(message, limit);
+  }
   if (!r.ok) throw new Error((j as { message?: string }).message ?? "Something went wrong. Try again.");
   return j as T;
 }
+
+// ---------- theme ----------
+
+export type ThemePref = "light" | "dark" | "system";
+export function applyTheme(pref: ThemePref) {
+  try { localStorage.setItem("dumpling.theme", pref); } catch {}
+  const dark = pref === "dark" || (pref === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  dispatchEvent(new CustomEvent("dumpling:theme", { detail: pref }));
+}
+export function useTheme(): [ThemePref, (p: ThemePref) => void] {
+  const [pref, setPref] = useState<ThemePref>("light");
+  useEffect(() => {
+    try { setPref((localStorage.getItem("dumpling.theme") as ThemePref) || "light"); } catch {}
+    const on = (e: Event) => setPref((e as CustomEvent<ThemePref>).detail);
+    addEventListener("dumpling:theme", on);
+    // "System" follows the computer as it changes.
+    const mq = matchMedia("(prefers-color-scheme: dark)");
+    const sys = () => { try { if (localStorage.getItem("dumpling.theme") === "system") document.documentElement.dataset.theme = mq.matches ? "dark" : "light"; } catch {} };
+    mq.addEventListener("change", sys);
+    return () => { removeEventListener("dumpling:theme", on); mq.removeEventListener("change", sys); };
+  }, []);
+  return [pref, applyTheme];
+}
+
+/** Money as the pricing shows it: £69, £57.50. */
+export const gbp = (n: number) => `£${Number.isInteger(n) ? n.toLocaleString("en-GB") : n.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+/** Limits arrive as JSON, where Infinity becomes null. */
+export const lim = (n: number | null | undefined) => (n == null || n === Infinity ? "Unlimited" : n.toLocaleString("en-GB"));
+export const daysUntil = (iso: string | null) => (iso ? Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / 86_400_000)) : 0);
+export const dateWords = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "");
 
 // ---------- words ----------
 
@@ -121,7 +176,7 @@ export const SEV: Record<Severity, { label: string; tone: string; say: string }>
   cosmetic: { label: "Cosmetic", tone: "ghost", say: "Looks wrong, works" },
 };
 
-/** How sure Dumpling is that two notes are one problem — words first, number second. */
+/** How sure Dumpling is that two notes are one problem: words first, number second. */
 export function linkLabel(l: Link) {
   if (l.human === "same") return { text: "You said: same problem", tone: "ink" };
   if (l.human === "different") return { text: "You said: different", tone: "ink" };
@@ -188,20 +243,62 @@ export function Dots() {
   return <span className="dots" aria-label="Thinking"><i /><i /><i /></span>;
 }
 
-/** The mark: a dumpling whose pleats all fold into one point — many notes, one problem. */
+/* The mark: a xiaolongbao seen from the side. Its pleats twist up into one knot,
+   the way many testers' notes fold into one case. Drawn on a 32-unit grid. */
+const BODY = "M16 7.6C24.4 7.6 30 14 30 20.2C30 24.3 27.3 26.8 23.2 26.8H8.8C4.7 26.8 2 24.3 2 20.2C2 14 7.6 7.6 16 7.6Z";
+const KNOT = "M13.6 9C13.9 6.4 14.8 4.6 16 4.6C17.2 4.6 18.1 6.4 18.4 9Z";
+const PLEATS = ["M15.9 8.3L14.6 8.6L13.4 9L12.2 9.5L11.1 10.1L10 10.8L9.1 11.7L8.2 12.6L7.4 13.7A0.95 0.95 0 0 0 9 14.7L9 14.7L9.6 13.7L10.3 12.7L11 11.9L11.8 11.1L12.7 10.4L13.8 9.8L14.9 9.3L16.1 8.9Z","M15.8 8.4L15 9.1L14.2 9.9L13.5 10.8L13 11.7L12.5 12.7L12.1 13.7L11.8 14.8L11.7 16A0.95 0.95 0 0 0 13.5 16L13.5 16L13.6 15L13.7 14.1L13.9 13.1L14.1 12.2L14.5 11.3L15 10.5L15.5 9.6L16.2 8.8Z","M15.7 8.6L15.7 9.5L15.7 10.4L15.8 11.4L15.9 12.4L16 13.4L16.2 14.5L16.4 15.6L16.7 16.7A0.95 0.95 0 0 0 18.5 16.1L18.5 16.1L18.1 15.1L17.8 14.1L17.4 13.1L17.1 12.1L16.9 11.2L16.7 10.3L16.5 9.4L16.3 8.6Z","M15.9 8.8L16.7 9.5L17.6 10.1L18.4 10.9L19.2 11.7L19.9 12.5L20.6 13.5L21.3 14.5L22 15.5A0.95 0.95 0 0 0 23.6 14.5L23.6 14.5L22.7 13.4L21.9 12.4L21 11.5L20 10.7L19.1 10L18.1 9.4L17.1 8.8L16.1 8.4Z"];
+
 export function DumplingMark({ size = 22 }: { size?: number }) {
+  const id = "dm" + useId().replace(/[^a-zA-Z0-9]/g, "");
   return (
-    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 5.2c-5.3 0-9 4.6-9 8.9 0 2.6 2 4.6 4.6 4.6h8.8c2.6 0 4.6-2 4.6-4.6 0-4.3-3.7-8.9-9-8.9z" />
-      <path d="M12 5.2c-1 2.6-2.9 4.6-5.6 5.6M12 5.2v6M12 5.2c1 2.6 2.9 4.6 5.6 5.6" />
+    <svg viewBox="0 0 32 32" width={size} height={size} aria-hidden fill="currentColor">
+      <mask id={id} maskUnits="userSpaceOnUse" x="0" y="0" width="32" height="32">
+        <rect width="32" height="32" fill="#fff" />
+        {PLEATS.map((d) => <path key={d} d={d} fill="#000" />)}
+      </mask>
+      <g mask={`url(#${id})`}><path d={BODY} /><path d={KNOT} /></g>
     </svg>
   );
 }
 
-export function Empty({ icon, title, children }: { icon: React.ReactNode; title: string; children?: React.ReactNode }) {
+/** The logo: the mark on its chilli tile, then the name in the display face. */
+export function Wordmark({ size = 22 }: { size?: number }) {
+  return (
+    <span className="wordmark" style={{ fontSize: Math.round(size * 0.82) }}>
+      <span className="ws-mark" style={{ width: size, height: size, borderRadius: Math.round(size * 0.28) }}><DumplingMark size={Math.round(size * 0.8)} /></span>
+      dumpling
+    </span>
+  );
+}
+
+/** Dumpling's character, for empty and quiet moments. Outlined dough, a face, nothing more. */
+export type Mood = "look" | "happy" | "sleep";
+const PLEAT_LINES = ["M16 8.6Q10.8 9.8 8.2 14.2", "M16 8.6Q12.8 11.6 12.6 16", "M16 8.6Q16.2 12 17.6 16.4", "M16 8.6Q19.8 10.6 22.8 15"];
+export function Bun({ mood = "look", size = 64 }: { mood?: Mood; size?: number }) {
+  const eyes = mood === "sleep"
+    ? <><path d="M10.9 19.4Q12.2 20.8 13.5 19.4" /><path d="M18.5 19.4Q19.8 20.8 21.1 19.4" /></>
+    : mood === "happy"
+      ? <><path d="M10.9 20.4Q12.2 18.9 13.5 20.4" /><path d="M18.5 20.4Q19.8 18.9 21.1 20.4" /></>
+      : <><circle cx="12.2" cy="19.6" r="1.05" fill="currentColor" stroke="none" /><circle cx="19.8" cy="19.6" r="1.05" fill="currentColor" stroke="none" /></>;
+  return (
+    <svg className={`bun bun-${mood}`} viewBox="0 0 32 32" width={size} height={size} aria-hidden fill="none" stroke="currentColor" strokeWidth="0.9" strokeLinecap="round" strokeLinejoin="round">
+      <path d={KNOT} className="bun-dough" />
+      <path d={BODY} className="bun-dough" />
+      {PLEAT_LINES.map((d) => <path key={d} d={d} strokeWidth="0.75" />)}
+      <ellipse cx="9.4" cy="22" rx="1.6" ry="0.9" className="bun-cheek" stroke="none" />
+      <ellipse cx="22.6" cy="22" rx="1.6" ry="0.9" className="bun-cheek" stroke="none" />
+      {eyes}
+      {mood !== "sleep" && <path d="M15 21.9Q16 22.9 17 21.9" />}
+      {mood === "sleep" && <path d="M24.4 4.2H27L24.4 7H27M28.2 1.6H29.8L28.2 3.4H29.8" strokeWidth="0.7" />}
+    </svg>
+  );
+}
+
+export function Empty({ title, children, mood = "look" }: { title: string; children?: React.ReactNode; mood?: Mood }) {
   return (
     <div className="empty">
-      <span className="ic">{icon}</span>
+      <Bun mood={mood} />
       <b>{title}</b>
       {children && <p className="small">{children}</p>}
     </div>

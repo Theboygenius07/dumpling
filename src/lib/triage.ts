@@ -7,7 +7,7 @@ import type { Feedback, Group, Kind, Link, Store } from "./types";
 
 const family = (k: Kind | undefined) => (k === "bug" || k === "unclear" ? "bug" : k === "idea" ? "idea" : null);
 
-/** Grouped together with confidence: at or above SAME. Shown as "maybe — your call" between MAYBE and SAME. */
+/** Grouped together with confidence: at or above SAME. Shown as "Not sure, your call" between MAYBE and SAME. */
 export const SAME = 0.68;
 export const MAYBE = 0.45;
 
@@ -217,7 +217,7 @@ export function ack(s: Store, f: Feedback) {
     id: uid("m"),
     at: f.at,
     from: "dumpling",
-    text: `Thanks, ${first}.${heard} A person reads every note — you’ll see what happens to this one here.`,
+    text: `Thanks, ${first}.${heard} A person reads every note, and you’ll see what happens to this one here.`,
   });
 }
 

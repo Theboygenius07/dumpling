@@ -1,5 +1,6 @@
 import { AuthError, createSession, publicUser, sessionCookie, signUp } from "@/lib/auth";
 import { db } from "@/lib/docs";
+import { isDisposable, isWorkEmail } from "@/lib/domains";
 
 export const dynamic = "force-dynamic";
 
@@ -9,12 +10,13 @@ export async function POST(req: Request) {
   try {
     if (process.env.DUMPLING_SIGNUP === "invite" && (await db().list("users")).length > 0) {
       const invited = (await db().list<{ email: string }>("invites")).some((x) => x.data.email === (b?.email ?? "").trim().toLowerCase());
-      if (!invited) throw new AuthError("Sign-up is by invitation — ask a workspace manager to invite you.");
+      if (!invited) throw new AuthError("Sign-up is by invitation. Ask a workspace manager to invite you.");
     }
+    if (isDisposable(b?.email ?? "")) throw new AuthError("That looks like a throwaway inbox. Use an address that will still work next week.");
     const user = await signUp(b?.email ?? "", b?.name ?? "", b?.password ?? "");
     const token = await createSession(user.id);
-    return Response.json({ ok: true, user: publicUser(user) }, { headers: { "set-cookie": sessionCookie(token, req) } });
+    return Response.json({ ok: true, user: publicUser(user), work: isWorkEmail(user.email) }, { headers: { "set-cookie": sessionCookie(token, req) } });
   } catch (e) {
-    return Response.json({ message: e instanceof AuthError ? e.message : "That didn’t work — try again." }, { status: 400 });
+    return Response.json({ message: e instanceof AuthError ? e.message : "That didn’t work. Try again." }, { status: 400 });
   }
 }

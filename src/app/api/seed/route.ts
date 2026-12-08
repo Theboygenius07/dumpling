@@ -1,6 +1,7 @@
 import { addMember, roleOf, userFrom } from "@/lib/auth";
 import { demoStore } from "@/lib/demo";
-import { DEMO_WS, WS_COOKIE, cookieOf, isDemo, replace, wsCookie } from "@/lib/store";
+import { pruneMedia } from "@/lib/media";
+import { DEMO_WS, WS_COOKIE, cookieOf, isDemo, read, replace, wsCookie } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -15,7 +16,10 @@ export async function POST(req: Request) {
   // Resetting a demo is a manager's call; opening the shared one the first time makes you its manager.
   if (role && role !== "manager") return Response.json({ message: "Only a manager can reset the demo." }, { status: 403 });
   const s = await demoStore({ fresh: new URL(req.url).searchParams.get("fresh") === "1", sharedKey: target === DEMO_WS });
+  const was = await read(target);
   await replace(target, s);
+  // Screenshots and replays added since the last reset go with the notes they belonged to.
+  await pruneMedia(target, s, was).catch((e) => console.error("[dumpling] demo media cleanup failed:", e));
   if (!role) await addMember(target, user.id, "manager");
   return Response.json({ ok: true, feedback: s.feedback.length, groups: s.groups.length }, { headers: { "set-cookie": wsCookie(target) } });
 }

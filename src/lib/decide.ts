@@ -67,8 +67,8 @@ export async function decide(s: Store, a: Action): Promise<string> {
         f.ticketId = id;
         const credit = ai?.credits?.[f.id];
         const others = n > 1 ? ` ${n - 1} other ${n - 1 === 1 ? "tester" : "testers"} saw it too, so it’s been easier to pin down.` : "";
-        const detail = credit ? ` Your detail — “${credit}” — is in the ticket.` : "";
-        say(f, `Hi ${first(s, f)} — your note is now ticket ${id}, “${d.title.trim()}”.${others}${detail}`);
+        const detail = credit ? ` Your detail, “${credit}”, is in the ticket.` : "";
+        say(f, `Hi ${first(s, f)}, your note is now ticket ${id}, “${d.title.trim()}”.${others}${detail}`);
       }
       stamp(s, {
         action: "create-ticket",
@@ -88,7 +88,7 @@ export async function decide(s: Store, a: Action): Promise<string> {
       if (!t.witnessIds.includes(f.id)) t.witnessIds.push(f.id);
       f.status = "ticketed";
       f.ticketId = t.id;
-      say(f, `Hi ${first(s, f)} — this one is already known: it’s ticket ${t.id}, “${t.title}”. We’ve added your note to it, so the team knows it happened to you too (${t.witnessIds.length} people so far).`);
+      say(f, `Hi ${first(s, f)}, this one is already known: it’s ticket ${t.id}, “${t.title}”. We’ve added your note to it, so the team knows it happened to you too (${t.witnessIds.length} people so far).`);
       stamp(s, { action: "join", target: f.id, aiSaid: `same as ${t.id}`, humanSaid: `added to ${t.id}`, overruled: false });
       return t.id;
     }
@@ -135,7 +135,7 @@ export async function decide(s: Store, a: Action): Promise<string> {
       for (const mid of g.memberIds) {
         const f = fb(s, mid);
         f.status = "idea";
-        say(f, `Hi ${first(s, f)} — ${a.text.trim()}`);
+        say(f, `Hi ${first(s, f)}, ${a.text.trim()}`);
       }
       if (g.memberIds.length > 1) await retitleIdea(s, g);
       stamp(s, { action: "file-idea", target: g.id, aiSaid: wasBug ? "bug" : "idea", humanSaid: "idea", overruled: wasBug });
@@ -149,7 +149,7 @@ export async function decide(s: Store, a: Action): Promise<string> {
       const was = f.analysis.kind;
       if (was === a.kind) return f.groupId ?? f.id;
       f.analysis.kind = a.kind;
-      f.analysis.kindWhy = `${s.manager.split(" ")[0]} changed this to “${a.kind}” — Dumpling had read it as “${was}”.`;
+      f.analysis.kindWhy = `${s.manager.split(" ")[0]} changed this to “${a.kind}”. Dumpling had read it as “${was}”.`;
       await relink(s, f);
       await place(s, f);
       stamp(s, { action: "set-kind", target: f.id, aiSaid: was, humanSaid: a.kind, overruled: true });
@@ -169,7 +169,7 @@ export async function decide(s: Store, a: Action): Promise<string> {
     case "thank": {
       const f = fb(s, a.feedbackId);
       if (!a.text?.trim()) throw new Refused("Write the reply first.");
-      say(f, `Hi ${first(s, f)} — ${a.text.trim()}`);
+      say(f, `Hi ${first(s, f)}, ${a.text.trim()}`);
       f.status = a.action === "thank" ? "thanked" : "answered";
       if (f.groupId) {
         const g = s.groups.find((x) => x.id === f.groupId);
@@ -185,7 +185,8 @@ export async function decide(s: Store, a: Action): Promise<string> {
 export async function testerReplies(s: Store, feedbackId: string, text: string) {
   const f = fb(s, feedbackId);
   if (!text.trim()) throw new Refused("Say a few words first.");
-  for (const m of f.messages) if (m.question) m.answered = true;
+  // A "check it again" question stays open: it's answered with its own buttons.
+  for (const m of f.messages) if (m.question && !m.retest) m.answered = true;
   f.messages.push({ id: uid("m"), at: now(), from: "tester", text: text.trim() });
   const before = f.groupId ? s.groups.find((g) => g.id === f.groupId)?.memberIds.length ?? 1 : 1;
   f.status = "new";
@@ -193,7 +194,7 @@ export async function testerReplies(s: Store, feedbackId: string, text: string) 
   const g = s.groups.find((x) => x.id === f.groupId);
   const n = g?.memberIds.length ?? 1;
   const matched = n > before || (n > 1 && before === 1) ? ` It looks like what ${n - 1} other ${n - 1 === 1 ? "tester" : "testers"} saw, so your note now backs theirs up.` : "";
-  say(f, `Thanks — that’s exactly what helps.${matched} A person will look at it again.`, "dumpling");
+  say(f, `Thanks, that’s exactly what helps.${matched} A person will look at it again.`, "dumpling");
   return f.id;
 }
 

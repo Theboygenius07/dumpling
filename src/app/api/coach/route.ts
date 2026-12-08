@@ -1,5 +1,6 @@
 import { analyze, contextFor, cosine, embed, overlap } from "@/lib/ai";
 import { access, testerFor } from "@/lib/access";
+import { previewAllowed, withAi } from "@/lib/aigate";
 import { envFrom } from "@/lib/sources";
 import { read } from "@/lib/store";
 import { alike } from "@/lib/triage";
@@ -21,10 +22,12 @@ export async function POST(req: Request) {
   // Someone testing for the first time has no tester record yet: their browser still says what they’re on.
   ctx.tester ??= { id: "", name: a.user.name, env: envFrom(req.headers.get("user-agent") ?? "") };
   const verdict = b.verdict ?? "off";
-  const [analysis, vecs] = await Promise.all([
+  const run = () => Promise.all([
     analyze({ verdict, text }, ctx),
     embed([[ctx.step ? `${ctx.script?.title} step ${ctx.step.n}: ${ctx.step.action}` : "", text].filter(Boolean).join("\n")]),
   ]);
+  // Past the preview limit the tester still gets a reading, from plain rules.
+  const [analysis, vecs] = previewAllowed(a.user.id) ? await withAi(a.ws, run) : await run();
   const v = vecs?.[0];
   const fam = (k?: string) => (k === "bug" || k === "unclear" ? "bug" : k === "idea" ? "idea" : null);
   const mine = fam(analysis.kind) ?? (verdict === "idea" ? "idea" : "bug");

@@ -22,10 +22,10 @@ export async function POST(req: Request) {
   try {
     lines = (await fs.readFile(file, "utf8")).split("\n").filter(Boolean).map((l) => JSON.parse(l));
   } catch {
-    return Response.json({ imported: 0, message: "No reports from chalk yet — use Report a problem in chalk’s rail, then import." });
+    return Response.json({ imported: 0, message: "No reports from chalk yet. Use Report a problem in chalk’s rail, then import." });
   }
   const imported = await change(a.ws, async (s) => {
-    if (!s.testers.some((t) => t.id === FIELD)) s.testers.push({ id: FIELD, name: "chalk user (Report a problem)", env: { browser: "chalk app", os: "—", device: "—" } });
+    if (!s.testers.some((t) => t.id === FIELD)) s.testers.push({ id: FIELD, name: "chalk user (Report a problem)", env: { browser: "chalk app", os: "Unknown", device: "Unknown" } });
     const have = new Set(s.feedback.filter((f) => f.source === "chalk-report").map((f) => `${f.at}|${f.text}`));
     let n = 0;
     for (const l of lines) {
