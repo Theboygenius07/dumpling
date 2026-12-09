@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Download, RotateCcw } from "lucide-react";
+import { cycleOnly } from "@/lib/readiness";
 import { Avatar, Dots, useStore } from "../ui";
 
 // Outcome colours: validated as a categorical set against the dark surface (CVD + normal-vision separation), in this order.
@@ -11,6 +12,16 @@ const OUT = [
   { key: "asked", label: "Question with tester", color: "#C97624" },
   { key: "answered", label: "Answered or thanked", color: "#CF5A8C" },
 ] as const;
+
+const n = (x: number, one: string, many = `${one}s`) => `${x} ${x === 1 ? one : many}`;
+
+/** How many bug notes became how many problems, in words that read right for 0, 1 and many. */
+function folded(bugs: number, problems: number) {
+  if (!bugs) return "No bug notes yet";
+  const dupes = bugs - problems;
+  if (dupes <= 0) return bugs === 1 ? "1 bug note so far" : `${bugs} bug notes, none of them duplicates`;
+  return `${bugs} bug notes folded into ${problems}: ${dupes === 1 ? "the duplicate became a witness" : "duplicates became witnesses"}`;
+}
 
 export default function InsightsPage() {
   const { s, refresh, toast } = useStore();
@@ -29,6 +40,12 @@ export default function InsightsPage() {
     answered: notes.filter((f) => f.status === "answered" || f.status === "thanked").length,
   };
   const waiting = notes.filter((f) => f.status === "new").length;
+  const testerCount = new Set(notes.filter((f) => f.source === "tester").map((f) => f.testerId)).size;
+  const appUsers = new Set(notes.filter((f) => f.source !== "tester").map((f) => f.testerId)).size;
+  const from = !notes.length ? "None yet"
+    : !appUsers ? `from ${n(testerCount, "tester")}, in their own words`
+    : !testerCount ? `from ${n(appUsers, "user")} of your app`
+    : `from ${n(testerCount, "tester")} and ${n(appUsers, "user")} of your app`;
 
   const judged = s.decisions.filter((d) => ["create-ticket", "split", "join", "file-idea", "set-kind"].includes(d.action));
   const agreed = judged.filter((d) => !d.overruled).length;
@@ -56,17 +73,17 @@ export default function InsightsPage() {
       <div className="head" style={{ marginBottom: 8 }}>
         <div>
           <div className="eyebrow">Testing {s.cycle.product}</div>
-          <h1>{s.cycle.name}</h1>
+          <h1>{cycleOnly(s.cycle.product, s.cycle.name)}</h1>
           <p>Testers say what went wrong in their own words. Dumpling turns it into one case per problem and shows its working. A person decides every step, and every tester hears back.</p>
         </div>
         {s.demo && <button className="btn head-aside" disabled={!!busy} onClick={() => run("reset")}>{busy === "reset" ? <Dots /> : <RotateCcw size={14} />}Reset demo</button>}
       </div>
 
       <div className="kpis">
-        <div className="kpi"><div className="label">Notes from testers</div><div className="v">{notes.length}</div><div className="d">from {new Set(notes.map((f) => f.testerId)).size} testers, in their own words</div></div>
-        <div className="kpi"><div className="label">Distinct problems</div><div className="v">{problems}</div><div className="d">{bugNotes.length} bug notes folded into {problems}: duplicates became witnesses</div></div>
+        <div className="kpi"><div className="label">Notes</div><div className="v">{notes.length}</div><div className="d">{from}</div></div>
+        <div className="kpi"><div className="label">Distinct problems</div><div className="v">{problems}</div><div className="d">{folded(bugNotes.length, problems)}</div></div>
         <div className="kpi"><div className="label">Tickets</div><div className="v">{s.tickets.length}</div><div className="d">each approved by a person, one at a time</div></div>
-        <div className="kpi"><div className="label">Dumpling back from a person</div><div className="v">{replied}<small>/{notes.length}</small></div><div className="d">{waiting} notes still waiting for a decision</div></div>
+        <div className="kpi"><div className="label">Heard back from a person</div><div className="v">{replied}<small>/{notes.length}</small></div><div className="d">{!notes.length ? "No notes yet" : waiting ? `${n(waiting, "note")} still waiting for a decision` : "Every note has a decision"}</div></div>
       </div>
 
       <div className="grid-2">
@@ -80,13 +97,13 @@ export default function InsightsPage() {
             <span><i style={{ background: "var(--border-3)" }} />Waiting for review <b>{waiting}</b></span>
           </div>
           <div className="hr space" />
-          <h3>Did every tester hear back?</h3>
+          <h3>Did everyone hear back?</h3>
           <div className="stack-6" style={{ marginTop: 12 }}>
             {s.testers.filter((t) => notes.some((f) => f.testerId === t.id)).map((t) => {
               const mine = notes.filter((f) => f.testerId === t.id);
               const r = mine.filter((f) => f.messages.some((m) => m.from === "manager")).length;
               return (
-                <div key={t.id} className="hbar people" title={`${t.name}: ${r} of ${mine.length} notes have a reply from a person`}>
+                <div key={t.id} className="hbar people" title={`${t.name}: a person replied to ${r} of ${n(mine.length, "note")}`}>
                   <span className="row" style={{ gap: 8 }}><Avatar t={t} size="sm" /><span className="clip">{t.name.split(" ")[0]}</span></span>
                   <span className="tr"><i style={{ width: `${(r / mine.length) * 100}%`, background: "var(--green)" }} /></span>
                   <span className="num">{r}/{mine.length}</span>
@@ -121,7 +138,7 @@ export default function InsightsPage() {
           <h3>Bug notes by browser</h3>
           <div className="stack-6" style={{ marginTop: 12 }}>
             {[...browsers.entries()].sort((a, b) => b[1] - a[1]).map(([b, n]) => (
-              <div key={b} className="hbar" title={`${b}: ${n} bug notes`}>
+              <div key={b} className="hbar" title={`${b}: ${n === 1 ? "1 bug note" : `${n} bug notes`}`}>
                 <span>{b}</span>
                 <span className="tr"><i style={{ width: `${(n / maxB) * 100}%`, background: "var(--accent)" }} /></span>
                 <span className="num">{n}</span>
@@ -134,7 +151,7 @@ export default function InsightsPage() {
       <div className="panel pad">
         <div className="row between wrap">
           <h3>Where testing hurts</h3>
-          {hot && hot.n > 0 && <span className="small muted">Hottest: {hot.sc.title}, step {hot.st.n}: {hot.n} notes</span>}
+          {hot && hot.n > 0 && <span className="small muted">Hottest: {hot.sc.title}, step {hot.st.n}: {n(hot.n, "note")}</span>}
         </div>
         <p className="small muted" style={{ marginTop: 4 }}>Notes per script step that didn’t simply work. Darker means more.</p>
         <div className="grid-3" style={{ marginTop: 16 }}>

@@ -27,9 +27,9 @@ function lines(p: Plan, yearly: boolean): string[] {
     case "free":
       return [`${p.testers} testers and ${p.managers} managers`, products(p.workspaces), "Guided test runs and release sign-off", "Feedback button with screenshots and logs", "Duplicates grouped by rules, not AI"];
     case "team":
-      return ["Unlimited testers and developers", `${p.managers} managers included, then ${each(p, yearly)} each`, products(p.workspaces), `${notes(p)} AI-read notes a month`, "Two-way sync with GitHub, Jira, Linear and Azure DevOps", "Session replay, plus feedback from Slack, Intercom, Zendesk, email and webhooks"];
+      return ["Unlimited testers and developers", `${p.managers} managers included, then ${each(p, yearly)} a month each`, products(p.workspaces), `${notes(p)} AI-read notes a month`, "Two-way sync with GitHub, Jira, Linear and Azure DevOps", "Session replay, plus feedback from Slack, Intercom, Zendesk, email and webhooks"];
     case "business":
-      return ["Everything in Team", `${p.managers} managers included, then ${each(p, yearly)} each`, products(p.workspaces), `${notes(p)} AI-read notes a month`, "Export the decision log", "Priority support"];
+      return ["Everything in Team", `${p.managers} managers included, then ${each(p, yearly)} a month each`, products(p.workspaces), `${notes(p)} AI-read notes a month`, "Export the decision log", "Priority support"];
     default:
       return ["Everything in Business", "Unlimited managers and products", `${notes(p)} AI-read notes a month`, "Invoicing and a security review", "A named contact"];
   }
@@ -103,6 +103,7 @@ const GROUPS: { name: string; rows: Row[] }[] = [
     rows: [
       { label: "Products", value: (p) => fmtLimit(p.workspaces) },
       { label: "AI-read notes a month", value: (p) => (p.aiNotes ? notes(p) : "Rules only") },
+      { label: "Drafted tickets and follow-up questions", value: (p) => (p.aiNotes ? true : "By rules") },
     ],
   },
   {
@@ -118,8 +119,8 @@ const GROUPS: { name: string; rows: Row[] }[] = [
     rows: [
       { label: "Feedback button with screenshots and logs", value: () => true },
       { label: "Session replay", value: (p) => p.replay },
-      { label: "Feedback from Slack, Intercom, Zendesk, email and webhooks", value: (p) => p.api },
-      { label: "Intake API", value: (p) => p.api },
+      { label: "From Slack, Intercom, Zendesk, Typeform, email and webhooks", value: (p) => p.api },
+      { label: "Intake API and CSV import", value: (p) => p.api },
     ],
   },
   {

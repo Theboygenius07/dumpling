@@ -1,4 +1,5 @@
 import { contextFor, draftReply, draftTicket } from "@/lib/ai";
+import { capital, greet } from "@/lib/decide";
 import { access } from "@/lib/access";
 import { withAi } from "@/lib/aigate";
 import { change, read } from "@/lib/store";
@@ -10,6 +11,16 @@ export const maxDuration = 120;
 
 // Drafts only. Nothing here is sent or created; the review screen shows the
 // draft for a person to edit and approve.
+
+/** A greeting someone, or the model, wrote at the start anyway. */
+const GREETING = /^\s*(hi|hello|hey|dear)\b[^,\n]*,\s*/i;
+
+/** What a manager typed, as a sentence: a capital at the start, a full stop at the end. */
+function sentence(t: string) {
+  const x = t.replace(/\s+/g, " ").trim().slice(0, 500);
+  if (!x) return "";
+  return capital(/[.!?…]$/.test(x) ? x : `${x}.`);
+}
 
 function ticketInput(s: Store, ids: string[]) {
   return ids
@@ -53,7 +64,7 @@ export async function POST(req: Request) {
 }
 
 async function draft(req: Request, ws: string) {
-  const b = (await req.json().catch(() => null)) as { groupId?: string; feedbackId?: string; purpose?: string; fresh?: boolean; reason?: string } | null;
+  const b = (await req.json().catch(() => null)) as { groupId?: string; feedbackId?: string; purpose?: string; fresh?: boolean; reason?: string; greet?: boolean } | null;
   if (!b) return Response.json({ message: "Nothing to draft." }, { status: 400 });
   if (b.groupId) {
     const out = await change(ws, async (s) => {
@@ -73,25 +84,32 @@ async function draft(req: Request, ws: string) {
     if (!s || !f) return Response.json({ message: "That note isn’t here any more." }, { status: 404 });
     const g = s.groups.find((x) => x.id === f.groupId);
     const c = contextFor(f, s.testers, s.scripts);
+    const reason = sentence(b.reason ?? "");
     const input = [
       `Tester: ${c.tester?.name}. Step: ${c.step ? `${c.step.action} (expected: ${c.step.expected})` : "free feedback"}.`,
       `They wrote: """${f.text}"""`,
       f.analysis?.missing.length ? `What a developer still needs: ${f.analysis.missing.join("; ")}` : "",
       b.purpose === "idea" && g ? `Ideas backlog theme: "${g.title}". ${g.memberIds.length > 1 ? `Exactly ${g.memberIds.length - 1} OTHER tester${g.memberIds.length > 2 ? "s" : ""} asked for something similar.` : "No one else has asked for this yet."} The same message goes to everyone who asked, so don't describe their idea in detail.` : "",
-      b.reason ? `Facts to use: ${b.reason}` : "",
-      "Do not start with a greeting or their name; that is added for you.",
+      reason ? `Facts to use: ${reason}` : "",
+      "Do not start with a greeting or their name; that is added for you. Start with a capital letter.",
     ]
       .filter(Boolean)
       .join("\n");
     const out = await draftReply(b.purpose, input);
     const fallback: Record<string, string> = {
-      ask: f.analysis?.question || "thanks for flagging this. What did you see on screen when it went wrong?",
-      idea: `thank you. This is a feature idea rather than a bug, so it’s gone into the ideas backlog${g && g.memberIds.length > 1 ? ` with ${g.memberIds.length - 1} others who asked for the same` : ""}. The product team reads it before planning.`,
-      "not-a-bug": "thanks for noticing this. It works this way on purpose, and we’ll make that clearer.",
-      answer: "good question. Here’s how it works.",
-      thank: "thank you, that’s lovely to hear, and it’s been passed to the team who built it.",
+      ask: f.analysis?.question || "Thanks for flagging this. What did you see on screen when it went wrong?",
+      idea: `Thank you. This is a feature idea rather than a bug, so it’s gone into the ideas backlog${g && g.memberIds.length > 1 ? ` with ${g.memberIds.length - 1} ${g.memberIds.length === 2 ? "other who" : "others who"} asked for the same` : ""}. The product team reads it before planning.`,
+      "not-a-bug": reason
+        ? `Thanks for noticing this. It works this way on purpose. ${reason} We’ll look at making that clearer.`
+        : "Thanks for noticing this. It works this way on purpose, and we’ll look at making that clearer.",
+      answer: reason ? `Good question. ${reason}` : "Good question. Here’s how it works.",
+      thank: "Thank you, that’s lovely to hear. It’s been passed to the team who built it.",
     };
-    return Response.json(out ?? { text: fallback[b.purpose] ?? "", options: b.purpose === "ask" ? f.analysis?.options ?? [] : [] });
+    const text = capital((out?.text ?? fallback[b.purpose] ?? "").trim().replace(GREETING, ""));
+    // Replies show their greeting in the editor, so what a manager reads is what is sent. Questions go without one.
+    const name = c.tester?.name.split(" ")[0] ?? "there";
+    const greeted = b.purpose !== "ask" && b.greet !== false && text ? greet(name, text) : text;
+    return Response.json({ text: greeted, options: out?.options?.length ? out.options : b.purpose === "ask" ? f.analysis?.options ?? [] : [] });
   }
   return Response.json({ message: "Nothing to draft." }, { status: 400 });
 }

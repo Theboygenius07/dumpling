@@ -9,14 +9,14 @@ import { scrollToEl } from "./smooth";
 // theme switch and in-page links. Each one stands still for anyone who asks for
 // less motion.
 
-/** Opens the live demo: signs in to the demo team, then goes to its insights. */
+/** Opens the live demo: signs in to the demo team, then opens Review. */
 export function useDemo() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const go = async () => {
     setBusy(true); setErr(null);
     const r = await fetch("/api/auth/demo", { method: "POST" }).catch(() => null);
-    if (r?.ok) location.href = "/insights";
+    if (r?.ok) location.href = "/review";
     else { setErr("The demo didn’t open. Try again in a moment."); setBusy(false); }
   };
   return { busy, err, go };

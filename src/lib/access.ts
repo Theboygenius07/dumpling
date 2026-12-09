@@ -1,6 +1,7 @@
 import { publicUser, roleOf, userFrom, workspacesOf, type PublicUser, type Role, type User } from "./auth";
 import { envFrom } from "./sources";
 import { WS_COOKIE, cookieOf, isDemo, uid } from "./store";
+import { isAdmin, teamOf, teamsOf, type Team } from "./teams";
 import type { Store } from "./types";
 
 // Every route asks one question before it does anything: who is this, in which
@@ -26,11 +27,29 @@ export async function access(req: Request, perm: Perm): Promise<Access | Respons
   const mine = await workspacesOf(user.id);
   const wanted = cookieOf(req, WS_COOKIE);
   const ws = wanted && mine.includes(wanted) ? wanted : mine[0];
-  if (!ws) return deny(404, "No workspace yet. Create one, or open the demo.", { noWorkspace: true, me: publicUser(user) });
+  if (!ws) return deny(404, "No product yet. Create one, or open the demo.", { noWorkspace: true, me: publicUser(user) });
   const role = await roleOf(user.id, ws);
-  if (!role) return deny(403, "You’re not a member of this workspace.");
-  if (!ALLOW[perm].includes(role)) return deny(403, `A ${role} can’t do that in this workspace.`);
+  if (!role) return deny(403, "You’re not in this product.");
+  if (!ALLOW[perm].includes(role)) return deny(403, `A ${role} can’t do that in this product.`);
   return { user, ws, role };
+}
+
+export type TeamAccess = { user: User; team: Team; ws: string | null; role: Role | null };
+
+/**
+ * For the team's own pages (plan, billing, the team itself): the team behind the
+ * current product. Someone with no product at all, such as an owner who deleted
+ * the last one, still reaches the first team they administer.
+ */
+export async function teamAccess(req: Request, perm: Perm): Promise<TeamAccess | Response> {
+  const a = await access(req, perm);
+  if (!(a instanceof Response)) return { user: a.user, ws: a.ws, role: a.role, team: await teamOf(a.ws) };
+  const body = (await a.clone().json().catch(() => ({}))) as { noWorkspace?: boolean };
+  if (!body.noWorkspace) return a;
+  const user = await userFrom(req);
+  const team = user ? (await teamsOf(user.id)).find((t) => isAdmin(t, user.id)) : undefined;
+  if (!user || !team) return a;
+  return { user, ws: null, role: null, team };
 }
 
 /** Sample testers (no account) exist only in the demo; a manager there may act as one to show the flow. */

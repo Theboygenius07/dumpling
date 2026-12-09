@@ -1,12 +1,15 @@
 "use client";
 // Onboarding: from a new account to a team that can start testing, one quiet
 // question at a time, as Linear does it. Every step but the first two can wait.
+// A reload part-way through carries on at the same step, and someone who already
+// runs a team (an owner whose last product was deleted) starts at its next product.
 import "../workspace.css";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, ClipboardCheck, FlaskConical, ListChecks, Plug, Plus, Trash2 } from "lucide-react";
-import { Bun, Dots, Wordmark, UpgradeError, gbp, lim, post, useStore } from "../ui";
+import { Bun, Dots, Wordmark, UpgradeError, gbp, lim, post, signedIn, toSignIn, useStore } from "../ui";
 import { Seg, choosePlan, loadTeam, priceOf, type TeamInfo } from "../chrome";
+import { contactHref } from "@/lib/contact";
 
 type Step = { action: string; expected: string };
 const TEMPLATES: { id: string; title: string; area: string; blurb: string; steps: Step[] }[] = [
@@ -31,7 +34,27 @@ const TEMPLATES: { id: string; title: string; area: string; blurb: string; steps
 ];
 
 const STEPS = ["Team", "Product", "Script", "Testers", "Plan"];
-type JoinInfo = { work: boolean; domain: string | null; suggestedName: string | null; team: { id: string; name: string; products: number } | null; request: { id: string; team: string; at: string } | null };
+type TeamRef = { id: string; name: string; products: number };
+type JoinInfo = { work: boolean; domain: string | null; suggestedName: string | null; team: TeamRef | null; request: { id: string; team: string; at: string } | null; own: TeamRef | null };
+type Script = { title: string; area: string; steps: Step[] };
+type Invited = { email: string; link: string | null; emailed: boolean };
+
+// Where someone is in setting up a product, kept in this browser for a day or until they finish.
+type Progress = { ws: string; step: number; product: string; own: TeamRef | null; tpl: string; script: Script; invited: Invited[]; at?: number };
+const KEY = "dumpling.onboarding";
+const loadProgress = (): Progress | null => {
+  try { const x = JSON.parse(localStorage.getItem(KEY) ?? "null") as Progress | null; return x && Date.now() - (x.at ?? 0) < 86_400_000 ? x : null; } catch { return null; }
+};
+const saveProgress = (x: Progress) => { try { localStorage.setItem(KEY, JSON.stringify({ ...x, at: Date.now() })); } catch {} };
+const clearProgress = () => { try { localStorage.removeItem(KEY); } catch {} };
+const homeOf = (role?: string) => (role === "tester" ? "/test" : role === "developer" ? "/tickets" : "/review");
+/** A plan picked on the pricing page, waiting since sign-up. */
+const wantedPlan = (): { plan: "team" | "business"; interval: "month" | "year" | null } | null => {
+  try {
+    const w = JSON.parse(sessionStorage.getItem("dumpling.plan") ?? "null");
+    return w?.plan === "team" || w?.plan === "business" ? { plan: w.plan, interval: w.interval === "month" || w.interval === "year" ? w.interval : null } : null;
+  } catch { return null; }
+};
 
 export default function Welcome() {
   const { me, refresh, toast } = useStore();
@@ -41,9 +64,12 @@ export default function Welcome() {
   const [team, setTeam] = useState("");
   const [p, setP] = useState({ product: "", productAbout: "", productUrl: "" });
   const [tpl, setTpl] = useState("signup");
-  const [script, setScript] = useState({ title: TEMPLATES[0]!.title, area: TEMPLATES[0]!.area, steps: TEMPLATES[0]!.steps });
+  const [script, setScript] = useState<Script>({ title: TEMPLATES[0]!.title, area: TEMPLATES[0]!.area, steps: TEMPLATES[0]!.steps });
   const [emails, setEmails] = useState("");
-  const [invited, setInvited] = useState<{ email: string; link: string | null; emailed: boolean }[]>([]);
+  const [invited, setInvited] = useState<Invited[]>([]);
+  // The product made at step 2, and the team it belongs to when that team already existed.
+  const [ws, setWs] = useState<string | null>(null);
+  const [own, setOwn] = useState<TeamRef | null>(null);
   const [info, setInfo] = useState<TeamInfo | null>(null);
   const [plan, setPlan] = useState<"free" | "team" | "business">("free");
   const [iv, setIv] = useState<"month" | "year">("year");
@@ -54,31 +80,58 @@ export default function Welcome() {
   const [note, setNote] = useState("");
   const [byDomain, setByDomain] = useState(true);
 
-  // Someone who already belongs to a workspace (an invited tester, a returning manager) skips onboarding.
   useEffect(() => {
-    fetch("/api/state", { cache: "no-store" }).then(async (r) => {
-      if (r.status === 401) { location.href = "/signin?next=/welcome"; return; }
+    (async () => {
+      if ((await signedIn()) === false) { toSignIn(); return; }
+      const r = await fetch("/api/state", { cache: "no-store" });
+      if (r.status === 401) { toSignIn(); return; }
       const j = await r.json().catch(() => null);
-      if (j && !j.empty) { location.href = j.me?.role === "tester" ? "/test" : j.me?.role === "developer" ? "/tickets" : "/review"; return; }
-      try { const want = JSON.parse(sessionStorage.getItem("dumpling.plan") ?? "null"); if (want?.plan === "team" || want?.plan === "business") { setPlan(want.plan); if (want.interval === "month" || want.interval === "year") setIv(want.interval); } } catch {}
+      const want = wantedPlan();
+      if (want) { setPlan(want.plan); if (want.interval) setIv(want.interval); }
+      if (j && !j.empty) {
+        // Part-way through setting up this product: carry on at the same step.
+        const saved = loadProgress();
+        if (saved && saved.ws === j.workspace && j.me?.role === "manager" && saved.step >= 2 && saved.step <= 4) {
+          setWs(saved.ws); setOwn(saved.own); setP((x) => ({ ...x, product: saved.product })); setTpl(saved.tpl); setScript(saved.script); setInvited(saved.invited);
+          setStep(saved.step);
+          return;
+        }
+        // Everyone else who is already in a product (an invited tester, a returning manager) skips onboarding.
+        location.href = homeOf(j.me?.role);
+        return;
+      }
+      clearProgress();
       const ji: JoinInfo | null = await fetch("/api/join", { cache: "no-store" }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
       if (ji) {
         setJoin(ji);
+        // They already run a team: its next product, never a request to join it.
+        if (ji.own) { setOwn(ji.own); setStep(1); return; }
         if (ji.suggestedName) setTeam(ji.suggestedName);
         if (ji.request) setGate("wait");
         else if (ji.team && !new URLSearchParams(location.search).has("new")) setGate("join");
       }
       setStep(0);
-    }).catch(() => setStep(0));
+    })().catch(() => setStep(0));
   }, []);
   useEffect(() => { if (me && !team) setTeam(""); }, [me, team]);
   useEffect(() => { setErr(null); requestAnimationFrame(() => first.current?.focus()); if (step === 4 && !info) loadTeam().then(setInfo); }, [step, info]);
+  useEffect(() => {
+    if (step === 5) clearProgress();
+    else if (ws && step >= 2 && step <= 4) saveProgress({ ws, step, product: p.product, own, tpl, script, invited });
+  }, [ws, step, p.product, own, tpl, script, invited]);
+  // The plan step: a team that already pays has nothing to choose, and without
+  // payments switched on, nothing starts a trial.
+  useEffect(() => {
+    if (step !== 4 || !info) return;
+    if (info.plan.id !== "free") setStep(5);
+    else if (info.billing === "off") setPlan("free");
+  }, [step, info]);
 
   useEffect(() => {
     if (gate !== "wait") return;
     const id = setInterval(async () => {
       const j = await fetch("/api/state", { cache: "no-store" }).then((r) => r.json()).catch(() => null);
-      if (j && !j.empty) location.href = j.me?.role === "tester" ? "/test" : j.me?.role === "developer" ? "/tickets" : "/review";
+      if (j && !j.empty) location.href = homeOf(j.me?.role);
     }, 10_000);
     return () => clearInterval(id);
   }, [gate]);
@@ -92,7 +145,8 @@ export default function Welcome() {
   const next = {
     0: () => setStep(1),
     1: () => guard(async () => {
-      await post("/api/workspaces", { ...p, teamName: team.trim() || undefined, joinByDomain: !!join?.work && byDomain });
+      const made = await post<{ id: string }>("/api/workspaces", own ? { ...p, team: own.id } : { ...p, teamName: team.trim() || undefined, joinByDomain: !!join?.work && byDomain });
+      setWs(made.id);
       await refresh();
       setStep(2);
     }),
@@ -113,10 +167,12 @@ export default function Welcome() {
     4: () => guard(async () => {
       try { sessionStorage.removeItem("dumpling.plan"); } catch {}
       if (plan === "free") { setStep(5); return; }
+      clearProgress();
       await choosePlan(plan, iv);
     }),
   } as Record<number, () => void>;
 
+  const off = info?.billing === "off";
   const canNext =
     step === 0 ? true
     : step === 1 ? !!p.product.trim()
@@ -130,8 +186,11 @@ export default function Welcome() {
     <div className="onb">
       <header className="onb-bar">
         <span className="onb-logo"><Wordmark size={26} /></span>
-        {step < 5 && !gate && <div className="onb-progress" aria-label={`Step ${step + 1} of ${STEPS.length}`}>{STEPS.map((x, i) => <i key={x} className={i < step ? "done" : i === step ? "on" : ""} title={x} />)}</div>}
-        <button className="link quiet" onClick={async () => { await fetch("/api/auth/signout", { method: "POST" }); location.href = "/signin"; }}>Sign out</button>
+        {step < 5 && !gate ? <div className="onb-progress" aria-label={`Step ${step + 1} of ${STEPS.length}`}>{STEPS.map((x, i) => <i key={x} className={i < step ? "done" : i === step ? "on" : ""} title={x} />)}</div> : <span />}
+        <span className="onb-bar-end">
+          {own && <Link className="link quiet" href="/settings/team">Settings</Link>}
+          <button className="link quiet" onClick={async () => { await fetch("/api/auth/signout", { method: "POST" }); location.href = "/signin"; }}>Sign out</button>
+        </span>
       </header>
 
       {gate === "join" && join?.team && (
@@ -185,9 +244,9 @@ export default function Welcome() {
 
         {step === 1 && (
           <>
-            <span className="onb-kicker">Your product</span>
-            <h1>What are you testing?</h1>
-            <p className="onb-sub">Dumpling reads every note with this in mind. You can test more products later.</p>
+            <span className="onb-kicker">{own ? own.name : "Your product"}</span>
+            <h1>{own ? "What are you testing next?" : "What are you testing?"}</h1>
+            <p className="onb-sub">{own ? `Add the next product for ${own.name}. Dumpling reads every note with it in mind.` : "Dumpling reads every note with this in mind. You can test more products later."}</p>
             <div className="stack-16">
               <label className="field"><span className="label">Product name</span><input ref={first} className="input lg" value={p.product} onChange={(e) => setP({ ...p, product: e.target.value })} placeholder="Ledgerly" maxLength={40} /></label>
               <label className="field"><span className="label">What it is, in a few words</span><input className="input" value={p.productAbout} onChange={(e) => setP({ ...p, productAbout: e.target.value })} placeholder="a bookkeeping app for small shops" maxLength={120} /></label>
@@ -237,7 +296,7 @@ export default function Welcome() {
                     {x.emailed ? <span className="small muted">Emailed</span> : x.link ? <button type="button" className="btn sm" onClick={async () => { await navigator.clipboard.writeText(x.link!); toast("Link copied."); }}><ClipboardCheck size={13} />Copy their link</button> : <span className="small muted">Joined</span>}
                   </div>
                 ))}
-                {invited.some((x) => !x.emailed && x.link) && <p className="small muted">Email isn’t set up on this server yet, so send each link yourself. They’re also in Settings, under People.</p>}
+                {invited.some((x) => !x.emailed && x.link) && <p className="small muted">Email isn’t set up on this server yet, so send each link yourself. They’re also in Settings, under Testers.</p>}
               </div>
             )}
           </>
@@ -246,8 +305,8 @@ export default function Welcome() {
         {step === 4 && (
           <>
             <span className="onb-kicker">Your plan</span>
-            <h1>Start free, or try Team for 14 days</h1>
-            <p className="onb-sub">Paid plans have unlimited testers and developers; managers are seats. Change plan any time.</p>
+            <h1>{off ? "Start on Free" : "Start free, or try Team for 14 days"}</h1>
+            <p className="onb-sub">{off ? "Paid plans are opened by contacting us for now. Free works in the meantime, and moving up later keeps everything." : "Paid plans have unlimited testers and developers; managers are seats. Change plan any time."}</p>
             <div className="row end"><Seg value={iv} onChange={setIv} /></div>
             {!info ? <div className="loading" style={{ minHeight: 160 }}><Dots /></div> : (
               <div className="onb-plans" role="radiogroup" aria-label="Plan">
@@ -264,7 +323,6 @@ export default function Welcome() {
                 })}
               </div>
             )}
-            {info?.billing === "off" && plan !== "free" && <p className="small muted">Payments aren’t switched on here yet, so start on Free and upgrade later.</p>}
           </>
         )}
 
@@ -285,12 +343,24 @@ export default function Welcome() {
 
         {step < 5 && (
           <div className="onb-actions">
-            {step > 0 && step !== 2 ? <button type="button" className="btn ghost" onClick={() => setStep(step === 3 ? 2 : step - 1)} disabled={busy || step === 3 && false}><ArrowLeft size={14} />Back</button> : <span />}
+            {step > 0 && step !== 2 && !(step === 1 && own) ? <button type="button" className="btn ghost" onClick={() => setStep(step === 3 ? 2 : step - 1)} disabled={busy}><ArrowLeft size={14} />Back</button> : <span />}
             <span className="spacer" />
-            {step >= 2 && <button type="button" className="btn ghost" onClick={() => setStep(step === 4 ? 5 : step + 1)} disabled={busy}>{step === 4 ? "Decide later" : invited.length && step === 3 ? "Continue" : "Skip for now"}</button>}
-            <button className="btn primary lg" disabled={!canNext || busy}>
-              {busy ? <Dots /> : step === 1 ? <>Create {p.product.trim() || "product"} <ArrowRight size={14} /></> : step === 3 ? <>Invite {list.length > 1 ? list.length : ""} {list.length === 1 ? "tester" : "testers"} <ArrowRight size={14} /></> : step === 4 ? (plan === "free" ? <>Continue on Free <ArrowRight size={14} /></> : <>Start 14-day trial <ArrowRight size={14} /></>) : <>Continue <ArrowRight size={14} /></>}
-            </button>
+            {step === 4 && off ? (
+              // Without payments, a paid plan starts with a conversation; Free is always there.
+              plan === "free"
+                ? <button className="btn primary lg" disabled={busy}>Continue on Free <ArrowRight size={14} /></button>
+                : <>
+                    <button type="button" className="btn ghost" onClick={() => setStep(5)}>Continue on Free</button>
+                    <a className="btn primary lg" href={contactHref(`Dumpling ${plan === "team" ? "Team" : "Business"}${info?.team.name ? ` for ${info.team.name}` : ""}`)}>Talk to us <ArrowRight size={14} /></a>
+                  </>
+            ) : (
+              <>
+                {step >= 2 && <button type="button" className="btn ghost" onClick={() => setStep(step === 4 ? 5 : step + 1)} disabled={busy}>{step === 4 ? "Decide later" : invited.length && step === 3 ? "Continue" : "Skip for now"}</button>}
+                <button className="btn primary lg" disabled={!canNext || busy}>
+                  {busy ? <Dots /> : step === 1 ? <>Create {p.product.trim() || "product"} <ArrowRight size={14} /></> : step === 3 ? <>Invite {list.length > 1 ? list.length : ""} {list.length === 1 ? "tester" : "testers"} <ArrowRight size={14} /></> : step === 4 ? (plan === "free" ? <>Continue on Free <ArrowRight size={14} /></> : <>Start 14-day trial <ArrowRight size={14} /></>) : <>Continue <ArrowRight size={14} /></>}
+                </button>
+              </>
+            )}
           </div>
         )}
         {step === 5 && <div className="onb-actions"><span className="spacer" /><Link href="/review" className="btn primary lg">Open Dumpling <ArrowRight size={14} /></Link></div>}

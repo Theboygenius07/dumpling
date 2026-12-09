@@ -20,16 +20,32 @@ const esc = (x: string) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 function html(md: string) {
   const out: string[] = [];
   let rows: string[][] = [];
-  const inline = (x: string) => esc(x).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/^_(.*)_$/, "<i>$1</i>");
+  let items: string[] = [];
+  const inline = (x: string) =>
+    esc(x)
+      .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
+      .replace(/^_(.*)_$/, "<i>$1</i>")
+      .replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2">$1</a>');
   const flush = () => {
-    if (!rows.length) return;
-    const [head, ...body] = rows;
-    out.push(`<table><tr>${head!.map((c) => `<th>${inline(c)}</th>`).join("")}</tr>${body.map((r) => `<tr>${r.map((c) => `<td>${inline(c)}</td>`).join("")}</tr>`).join("")}</table>`);
-    rows = [];
+    if (rows.length) {
+      const [head, ...body] = rows;
+      out.push(`<table><tr>${head!.map((c) => `<th>${inline(c)}</th>`).join("")}</tr>${body.map((r) => `<tr>${r.map((c) => `<td>${inline(c)}</td>`).join("")}</tr>`).join("")}</table>`);
+      rows = [];
+    }
+    if (items.length) {
+      out.push(`<ul>${items.map((x) => `<li>${inline(x)}</li>`).join("")}</ul>`);
+      items = [];
+    }
   };
   for (const l of md.split("\n")) {
     if (/^\|/.test(l)) {
+      if (items.length) flush();
       if (!/^\|---/.test(l)) rows.push(l.replace(/^\||\|$/g, "").split("|").map((c) => c.trim()));
+      continue;
+    }
+    if (/^- /.test(l)) {
+      if (rows.length) flush();
+      items.push(l.slice(2));
       continue;
     }
     flush();

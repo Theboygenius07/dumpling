@@ -1,4 +1,4 @@
-import { access } from "@/lib/access";
+import { teamAccess } from "@/lib/access";
 import { domainOf, isWorkEmail } from "@/lib/domains";
 import { setDomainJoin } from "@/lib/joins";
 import { membersOf, usersById } from "@/lib/auth";
@@ -6,15 +6,21 @@ import { billingMode, invoicesOf } from "@/lib/billing";
 import { mailOn } from "@/lib/mail";
 import { PLANS } from "@/lib/plans";
 import { workspaceRefs } from "@/lib/store";
-import { DEMO_TEAM, addAdmin, effectivePlan, isAdmin, managersOf, removeAdmin, saveTeam, teamOf, testersOf, usageOf } from "@/lib/teams";
+import { DEMO_TEAM, addAdmin, effectivePlan, isAdmin, managersOf, removeAdmin, saveTeam, testersOf, usageOf } from "@/lib/teams";
 
 export const dynamic = "force-dynamic";
 
-/** The team behind the current workspace: plan, limits, what's used, who looks after billing. */
+/**
+ * The team behind the current product: plan, limits, what's used, who looks after
+ * billing. Someone in no team at all gets `{ team: null }`, so the app can say so.
+ */
 export async function GET(req: Request) {
-  const a = await access(req, "view");
-  if (a instanceof Response) return a;
-  const t = await teamOf(a.ws);
+  const a = await teamAccess(req, "view");
+  if (a instanceof Response) {
+    if (a.status === 401) return a;
+    return Response.json({ team: null });
+  }
+  const t = a.team;
   const plan = effectivePlan(t);
   const admin = isAdmin(t, a.user.id) || (t.id === DEMO_TEAM && a.role === "manager");
   const [testers, managers, usage, workspaces, admins] = await Promise.all([
@@ -44,9 +50,9 @@ export async function GET(req: Request) {
 type Body = { name?: string; billingEmail?: string; addAdmin?: string; removeAdmin?: string; joinByDomain?: boolean };
 
 export async function POST(req: Request) {
-  const a = await access(req, "manage");
+  const a = await teamAccess(req, "manage");
   if (a instanceof Response) return a;
-  const t = await teamOf(a.ws);
+  const t = a.team;
   if (t.id === DEMO_TEAM) return Response.json({ message: "The demo’s team can’t be changed. Start your own team to try billing." }, { status: 403 });
   if (!isAdmin(t, a.user.id)) return Response.json({ message: "Only the team’s admins can change this." }, { status: 403 });
   const b = (await req.json().catch(() => null)) as Body | null;

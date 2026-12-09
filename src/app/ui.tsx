@@ -1,5 +1,5 @@
 "use client";
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Check } from "lucide-react";
 import type { Analysis, Feedback, Group, Kind, Link, Severity, Store, Tester, Ticket } from "@/lib/types";
 
@@ -31,8 +31,16 @@ type Ctx = {
 };
 const StoreCtx = createContext<Ctx | null>(null);
 /** Pages anyone can open without signing in; they don't poll the app's state. */
-export const PUBLIC = /^\/(signin|signup|forgot|reset|pricing|terms|privacy|voice)(\/|$)/;
+export const PUBLIC = /^\/(signin|signup|forgot|reset|pricing|terms|privacy)(\/|$)/;
 let lastUpgrade = "";
+
+/** Is this browser signed in? Asked before anything that needs a session, so a signed-out visit moves to sign-in without a failed request. Null if it couldn't tell. */
+export async function signedIn(): Promise<boolean | null> {
+  const r = await fetch("/api/auth/session", { cache: "no-store" }).catch(() => null);
+  const j = r?.ok ? ((await r.json().catch(() => null)) as { signedIn?: boolean } | null) : null;
+  return typeof j?.signedIn === "boolean" ? j.signedIn : null;
+}
+export const toSignIn = () => location.replace(`/signin?next=${encodeURIComponent(location.pathname)}`);
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [s, setS] = useState<State | null>(null);
@@ -42,14 +50,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [testerId, setTester] = useState("t_grace");
   const [msg, setMsg] = useState<string | null>(null);
 
+  const known = useRef(false);
   const refresh = useCallback(async () => {
+    const away = () => { if (location.pathname !== "/" && !PUBLIC.test(location.pathname)) toSignIn(); return null; };
+    if (!known.current) {
+      if ((await signedIn()) === false) return away();
+      known.current = true;
+    }
     const res = await fetch("/api/state", { cache: "no-store" }).catch(() => null);
     if (!res) return null;
-    // Signed out (or the session ended elsewhere): go to sign-in, unless already on an account page.
-    if (res.status === 401) {
-      if (location.pathname !== "/" && !PUBLIC.test(location.pathname)) location.href = `/signin?next=${encodeURIComponent(location.pathname)}`;
-      return null;
-    }
+    // The session ended elsewhere: go to sign-in, unless already on an account page.
+    if (res.status === 401) { known.current = false; return away(); }
     const r = await res.json().catch(() => null);
     if (!r) return null;
     setMe(r.me ?? null);

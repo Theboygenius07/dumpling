@@ -125,7 +125,7 @@ export async function removeMember(ws: string, userId: string) {
   await db().tx(async (t) => {
     const m = (await t.get<Members>("members", ws)) ?? { members: [] };
     const left = m.members.filter((x) => x.userId !== userId);
-    if (!left.some((x) => x.role === "manager")) throw new AuthError("A workspace needs at least one manager.");
+    if (!left.some((x) => x.role === "manager")) throw new AuthError("A product needs at least one manager.");
     await t.put("members", ws, { members: left });
     const u = (await t.get<{ workspaces: string[] }>("userws", userId)) ?? { workspaces: [] };
     await t.put("userws", userId, { workspaces: u.workspaces.filter((x) => x !== ws) });
@@ -250,7 +250,7 @@ export async function deleteUser(userId: string) {
     const ms = await membersOf(ws);
     const me = ms.find((m) => m.userId === userId);
     if (me?.role === "manager" && ms.filter((m) => m.role === "manager").length === 1 && ms.length > 1)
-      throw new AuthError("You’re the only manager of a workspace with other people in it. Make someone else a manager first.");
+      throw new AuthError("You’re the only manager of a product with other people in it. Make someone else a manager first.");
   }
   for (const ws of await workspacesOf(userId)) {
     await db().tx(async (t) => {

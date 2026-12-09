@@ -6,6 +6,7 @@ import type { Feedback, Kind } from "@/lib/types";
 import { Avatar, Dots, Empty, KIND, Priority, SEV, Status, family, fbOf, first, post, queue, stepOf, testerOf, topSeverity, useStore, type Item, type State } from "../../ui";
 import { GroupCase, KnownCase, SingleCase, type Act } from "../Case";
 import { sourceWords } from "../Captured";
+import { NoNotes } from "../NoNotes";
 import { ViewSwitch } from "../ViewSwitch";
 import "../board.css";
 
@@ -520,7 +521,7 @@ export default function BoardPage() {
             )}
           </div>
           {!frames.length && (
-            <div className="board-empty"><Empty mood="sleep" title="All decided">Every note has had a person’s decision. New notes appear here as they arrive.</Empty></div>
+            <div className="board-empty">{s.feedback.length ? <Empty mood="sleep" title="All decided">Every note has had a person’s decision. New notes appear here as they arrive.</Empty> : <div onPointerDown={(e) => e.stopPropagation()}><NoNotes /></div>}</div>
           )}
         </div>
 

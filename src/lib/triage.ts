@@ -1,4 +1,4 @@
-import { analyze, compare, contextFor, cosine, embed, overlap, reportText, themeOf, titleOf, type Context } from "./ai";
+import { analyze, compare, contextFor, cosine, embed, overlap, reportText, sharedWords, themeOf, titleOf, type Context } from "./ai";
 import { now, uid } from "./store";
 import type { Feedback, Group, Kind, Link, Store } from "./types";
 
@@ -67,7 +67,10 @@ export async function relink(s: Store, f: Feedback, pool?: Feedback[]) {
     .map((o) => {
       const t = textScore(f, o);
       const st = stepScore(s, f, o);
-      return { o, t, st, pre: 0.7 * t + 0.3 * st };
+      // A note from outside the scripts (the widget, a connected tool) has no step to agree or
+      // disagree with, so its wording carries the match alone rather than losing the step's share.
+      const loose = !f.stepId || !o.stepId;
+      return { o, t, st, loose, pre: loose ? t : 0.7 * t + 0.3 * st };
     })
     // Ideas rarely share a script step, so they get a lower bar to be compared at all.
     .filter((x) => x.pre >= (fam === "idea" ? 0.15 : 0.3) || f.sameAs === x.o.id)
@@ -75,19 +78,22 @@ export async function relink(s: Store, f: Feedback, pool?: Feedback[]) {
     .slice(0, 4);
 
   const fText = reportText(f, ctxOf(s, f)) + (answersOf(f) ? `\nFollow-up answers: ${answersOf(f)}` : "");
+  const name = (id: string) => s.testers.find((t) => t.id === id)?.name.split(" ")[0] ?? "This tester";
   const results = await Promise.all(
     scored.map(async (x) => {
       const oText = reportText(x.o, ctxOf(s, x.o)) + (answersOf(x.o) ? `\nFollow-up answers: ${answersOf(x.o)}` : "");
-      const name = (id: string) => s.testers.find((t) => t.id === id)?.name.split(" ")[0] ?? "This tester";
       let names: [string, string] = [name(f.testerId), name(x.o.testerId)];
       if (names[0] === names[1]) names = [`${names[0]} (latest)`, `${names[1]} (earlier)`];
-      return { ...x, cmp: await compare(fText, oText, names) };
+      return { ...x, names, cmp: await compare(fText, oText, names) };
     }),
   );
   for (const r of results) {
     const testerSaid = f.sameAs === r.o.id || r.o.sameAs === f.id;
     const testerDiffers = !!f.notSame?.includes(r.o.id) || !!r.o.notSame?.includes(f.id);
-    let score = r.cmp ? 0.4 * r.pre + 0.6 * r.cmp.probabilitySame : r.pre;
+    let score = r.cmp ? 0.4 * (0.7 * r.t + 0.3 * r.st) + 0.6 * r.cmp.probabilitySame : r.pre;
+    // Wording alone, with no step to back it, is never enough to fold two notes together:
+    // short of a near copy, it stays a "might be the same" for a person to decide.
+    if (!r.cmp && r.loose && r.t < LOOSE_SURE) score = Math.min(score, SAME - 0.01);
     if (testerSaid) score = Math.max(score, 0.9);
     if (testerDiffers) score = Math.min(score, 0.4);
     const verdict: Link["verdict"] = testerDiffers ? "different" : r.cmp
@@ -109,12 +115,34 @@ export async function relink(s: Store, f: Feedback, pool?: Feedback[]) {
       sameStep: r.st === 1,
       testerSaid,
       verdict,
-      same: r.cmp?.same ?? (r.st === 1 ? ["Reported at the same step of the script"] : []),
-      differ: [...(testerDiffers ? ["The tester said theirs is different"] : []), ...(r.cmp?.differ ?? [])],
+      same: r.cmp?.same ?? ruleSame(f, r.o, r.st),
+      differ: [...(testerDiffers ? ["The tester said theirs is different"] : []), ...(r.cmp?.differ ?? ruleDiffer(f, r.o, r.st, r.names, verdict))],
       by: r.cmp ? "model" : "rules",
     });
   }
   keepHuman();
+}
+
+/** Above this, two notes match closely enough in wording to be one problem even without a shared step. */
+const LOOSE_SURE = 0.9;
+
+/** Why the rules think two notes match: the step they share, and the words they share. */
+function ruleSame(a: Feedback, b: Feedback, st: number) {
+  const words = sharedWords(a.text, b.text);
+  return [
+    ...(st === 1 ? ["Reported at the same step of the script"] : []),
+    ...(words.length >= 2 ? [`Both mention ${words.slice(0, -1).map((w) => `“${w}”`).join(", ")} and “${words.at(-1)}”`] : words.length ? [`Both mention “${words[0]}”`] : []),
+  ];
+}
+
+/** Why they might not: what the rules couldn't check. */
+function ruleDiffer(a: Feedback, b: Feedback, st: number, names: [string, string], verdict: Link["verdict"]) {
+  const out: string[] = [];
+  if (!a.stepId !== !b.stepId) out.push(`${a.stepId ? names[1] : names[0]}’s note isn’t tied to a script step`);
+  else if (!a.stepId && !b.stepId) out.push("Neither note is tied to a script step");
+  else if (st < 1) out.push("Reported at different steps");
+  if (verdict !== "same") out.push("Matched on wording alone, so check before adding it");
+  return out.slice(0, 2);
 }
 
 export function linksOf(s: Store, id: string) {

@@ -4,35 +4,42 @@ import { useEffect, useState } from "react";
 import { ArrowUpRight, Check, CreditCard, FlaskConical, Receipt, TriangleAlert } from "lucide-react";
 import { Dots, dateWords, daysUntil, gbp, lim, post, useStore } from "../../ui";
 import { Seg, choosePlan, loadTeam, priceOf, type PlanInfo, type TeamInfo } from "../../chrome";
-import { SettingsHead } from "../parts";
+import { NoTeam, SettingsHead } from "../parts";
 import { contactHref } from "@/lib/contact";
 
 const ORDER: PlanInfo["id"][] = ["free", "team", "business", "enterprise"];
 const nextMonth = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() + 1, 1).toISOString(); };
 
 export default function BillingPage() {
-  const { s, refresh, toast } = useStore();
+  const { s, empty, refresh, toast } = useStore();
   const [t, setT] = useState<TeamInfo | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const [interval, setIv] = useState<"month" | "year">("year");
   const [busy, setBusy] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const load = async () => {
     const x = await loadTeam();
     setT(x);
+    setLoaded(true);
     if (x) { setEmail(x.team.billingEmail ?? ""); if (x.team.interval) setIv(x.team.interval); }
   };
   useEffect(() => {
+    // Wait until the session is known, so a signed-out visit goes quietly to sign in.
+    if (!s && !empty) return;
     load();
     // Back from Checkout.
     const q = new URLSearchParams(location.search).get("checkout");
     if (q === "done") toast("Your plan is updated.");
     if (q === "cancelled") toast("Checkout closed. Nothing changed.");
     if (q) history.replaceState(null, "", "/settings/billing");
-  }, [s?.workspace]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [s?.workspace, empty]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!s || !t) return <div className="page loading"><Dots /></div>;
+  if (loaded && !t) return <NoTeam title="Plan and billing" />;
+  if (!t) return <div className="page loading"><Dots /></div>;
   const { team, plan, usage, billing } = t;
   const can = t.admin && !team.demo && billing !== "off";
+  // Without payments switched on, an admin changes plan by talking to us.
+  const talk = t.admin && !team.demo && billing === "off";
   const rank = (id: string) => ORDER.indexOf(id as PlanInfo["id"]);
 
   async function run(key: string, fn: () => Promise<unknown>, done?: string) {
@@ -85,7 +92,7 @@ export default function BillingPage() {
       <section className="meters">
         <Meter label="Testers" used={usage.testers} cap={plan.testers} hint={plan.testers == null ? "Unlimited on your plan, and developers are always free." : "People with the tester role, and invitations waiting, across every product."} />
         <Meter label="Managers" soft={!!plan.extraManager} used={usage.managers} cap={plan.managers} hint={plan.managers == null ? "Unlimited on your plan." : plan.extraManager ? (usage.extraManagers > 0 ? `${usage.extraManagers} beyond the ${plan.managers} included, at ${gbp(team.interval === "year" ? plan.extraManager.yearly : plan.extraManager.monthly)} a month each.` : `${plan.managers} included. Each one after that is ${gbp(plan.extraManager.monthly)} a month.`) : `Free includes ${plan.managers}. Upgrade for more.`} />
-        <Meter label="Products" used={usage.workspaces} cap={plan.workspaces} hint="One workspace per product." />
+        <Meter label="Products" used={usage.workspaces} cap={plan.workspaces} hint="Each product has its own testers, scripts and notes." />
         <Meter label="AI-read notes this month" used={usage.aiNotes} cap={plan.aiNotes || null} zero={plan.aiNotes === 0} hint={plan.aiNotes === 0 ? "Free reads notes with plain rules. Paid plans let the model read them." : `Resets on ${dateWords(nextMonth())}. After that, notes are read with rules until the month turns.`} />
       </section>
 
@@ -93,6 +100,7 @@ export default function BillingPage() {
         <h2>Plans</h2>
         <div className="row gap-12"><span className="small muted">Yearly saves 2 months</span><Seg value={interval} onChange={setIv} /></div>
       </div>
+      {talk && <p className="small muted bill-talk">Paid plans are opened by contacting us for now. <a className="link" href={contactHref(`Dumpling plans for ${team.name}`)}>Write to us</a> and we’ll set {team.name} up. Everything stays as it is on {plan.name} until then.</p>}
       <section className="plans">
         {t.plans.map((p) => {
           const here = p.id === plan.id && (p.id === "free" || team.interval === interval || p.id === "enterprise");
@@ -102,7 +110,8 @@ export default function BillingPage() {
           if (team.demo) action = <Link href="/signup" className="btn block">Start your own team</Link>;
           else if (here) action = <button className="btn block" disabled><Check size={14} />Current plan</button>;
           else if (p.id === "enterprise") action = <a className="btn block" href={contactHref("Dumpling Enterprise")}>Talk to us</a>;
-          else if (!can) action = <button className="btn block" disabled title={t.admin ? "Payments are switched off on this server" : "Only the team’s admins can change the plan"}>{up ? "Upgrade" : "Switch"}</button>;
+          else if (talk) action = <a className={`btn block${up ? " primary" : ""}`} href={contactHref(`Dumpling ${p.name} for ${team.name}`)}>Talk to us</a>;
+          else if (!can) action = <button className="btn block" disabled title="Only the team’s admins can change the plan">{up ? "Upgrade" : "Switch"}</button>;
           else if (p.id === "free") action = billing === "stripe"
             ? <button className="btn ghost block" disabled={!!busy} onClick={portal}>Switch to Free</button>
             : <button className="btn ghost block" disabled={!!busy || team.cancelAtPeriodEnd} onClick={() => confirm(`Move to Free at the end of this period? You’ll keep your data; plans above Free stop working then.`) && sandbox("cancel", `${plan.name} ends on ${dateWords(team.currentPeriodEnd)}.`)}>{team.cancelAtPeriodEnd ? "Moving to Free" : "Switch to Free"}</button>;
@@ -152,7 +161,7 @@ export default function BillingPage() {
       {!team.demo && t.admin && billing === "sandbox" && (
         <section className="sandbox">
           <div className="row gap-12"><FlaskConical size={15} /><b>Billing sandbox</b></div>
-          <p className="small">No Stripe keys are set on this server, so plans change straight away and nothing is charged. Use these to see what customers see when a payment fails or a period ends. With STRIPE_SECRET_KEY set, this panel disappears and Stripe takes over.</p>
+          <p className="small">Nothing is charged here: plans change straight away. Use these to see what customers see when a payment fails or a period ends.</p>
           <div className="row wrap">
             <button className="btn sm" disabled={!!busy || plan.id === "free"} onClick={() => sandbox("fail", "Simulated a failed payment.")}>Fail a payment</button>
             <button className="btn sm" disabled={!!busy || plan.id === "free"} onClick={() => sandbox("pay", "Payment went through.")}>Take a payment</button>
@@ -160,7 +169,6 @@ export default function BillingPage() {
           </div>
         </section>
       )}
-      {billing === "off" && t.admin && <p className="small muted">Payments are switched off on this server. Set STRIPE_SECRET_KEY to start taking them.</p>}
       {!t.admin && !team.demo && <p className="small muted">Only {t.admins.map((a) => a.name).join(", ") || "the team’s admins"} can change the plan.</p>}
     </div>
   );

@@ -49,7 +49,7 @@ export async function POST(req: Request) {
         if (!already) await checkTesterRoom(await teamOf(a.ws), 1);
       }
       if (b.userId === a.user.id && b.role !== "manager") throw new AuthError("Ask another manager to change your own role.");
-      if (!(await membersOf(a.ws)).some((m) => m.userId === b.userId)) throw new AuthError("They’re not in this workspace.");
+      if (!(await membersOf(a.ws)).some((m) => m.userId === b.userId)) throw new AuthError("They’re not in this product.");
       const team = await teamOf(a.ws);
       if (b.role === "manager" && !isDemo(a.ws)) await checkManagerRoom(team, { userId: b.userId });
       await addMember(a.ws, b.userId!, b.role!);

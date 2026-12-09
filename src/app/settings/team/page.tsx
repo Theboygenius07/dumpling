@@ -5,26 +5,31 @@ import { useEffect, useState } from "react";
 import { Crown, Plus, Trash2 } from "lucide-react";
 import { Avatar, Dots, lim, post, useStore } from "../../ui";
 import { loadTeam, type TeamInfo } from "../../chrome";
-import { SettingsHead } from "../parts";
+import { NoTeam, SettingsHead } from "../parts";
 
 type Member = { id: string; name: string; email: string; role: string };
 
 export default function TeamPage() {
-  const { s, refresh, toast, switchTo } = useStore();
+  const { s, empty, refresh, toast, switchTo } = useStore();
   const router = useRouter();
   const [t, setT] = useState<TeamInfo | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const [name, setName] = useState("");
   const [managers, setManagers] = useState<Member[]>([]);
   const [pick, setPick] = useState("");
   const [busy, setBusy] = useState(false);
   const load = async () => {
-    const [x, m] = await Promise.all([loadTeam(), fetch("/api/members").then((r) => (r.ok ? r.json() : null)).catch(() => null)]);
+    // A product's managers can become admins. With no product, there's no one to pick yet.
+    const [x, m] = await Promise.all([loadTeam(), s ? fetch("/api/members").then((r) => (r.ok ? r.json() : null)).catch(() => null) : null]);
     setT(x);
+    setLoaded(true);
     if (x) setName(x.team.name);
     setManagers((m?.members ?? []).filter((y: Member) => y.role === "manager"));
   };
-  useEffect(() => { load(); }, [s?.workspace]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!s || !t) return <div className="page loading"><Dots /></div>;
+  // Wait until the session is known, so a signed-out visit goes quietly to sign in.
+  useEffect(() => { if (s || empty) load(); }, [s?.workspace, empty]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (loaded && !t) return <NoTeam title="Team" />;
+  if (!t) return <div className="page loading"><Dots /></div>;
   const owner = t.team.ownerId;
   const candidates = managers.filter((m) => !t.admins.some((a) => a.id === m.id));
   async function save(body: object, done: string) {
@@ -43,11 +48,12 @@ export default function TeamPage() {
         </section>
 
         <section className="panel">
-          <div className="lhead flat">Products<span className="n">{t.workspaces.length} of {lim(t.plan.workspaces)}</span><span className="aside"><Link href="/workspaces/new" className="link"><Plus size={12} /> New product</Link></span></div>
+          <div className="lhead flat">Products<span className="n">{t.workspaces.length} of {lim(t.plan.workspaces)}</span><span className="aside"><Link href={s ? "/workspaces/new" : "/welcome"} className="link"><Plus size={12} /> New product</Link></span></div>
+          {!t.workspaces.length && <p className="small muted pad">{t.team.name} has no products right now. <Link className="link" href="/welcome">Create one</Link> to start testing again.</p>}
           {t.workspaces.map((w) => (
             <div key={w.id} className="src-row connector">
-              <div className="row gap-12"><span className="ws-prod sm">{w.name.slice(0, 1).toUpperCase()}</span><b style={{ fontWeight: 500 }}>{w.name}</b>{w.id === s.workspace && <span className="pill sm">You’re here</span>}</div>
-              {w.id !== s.workspace && <button className="btn sm" onClick={async () => { await switchTo(w.id); router.push("/review"); }}>Open</button>}
+              <div className="row gap-12"><span className="ws-prod sm">{w.name.slice(0, 1).toUpperCase()}</span><b style={{ fontWeight: 500 }}>{w.name}</b>{w.id === s?.workspace && <span className="pill sm">You’re here</span>}</div>
+              {w.id !== s?.workspace && s?.workspaces.some((x) => x.id === w.id) && <button className="btn sm" onClick={async () => { await switchTo(w.id); router.push("/review"); }}>Open</button>}
             </div>
           ))}
         </section>
@@ -66,10 +72,10 @@ export default function TeamPage() {
             <div className="src-row connector">
               {candidates.length ? (
                 <>
-                  <select className="select" value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Make a manager an admin"><option value="">Make a manager of {s.cycle.product} an admin…</option>{candidates.map((m) => <option key={m.id} value={m.id}>{m.name} · {m.email}</option>)}</select>
+                  <select className="select" value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Make a manager an admin"><option value="">Make a manager of {s?.cycle.product ?? "a product"} an admin…</option>{candidates.map((m) => <option key={m.id} value={m.id}>{m.name} · {m.email}</option>)}</select>
                   <button className="btn" disabled={!pick || busy} onClick={() => save({ addAdmin: pick }, "Admin added.")}>Add admin</button>
                 </>
-              ) : <span className="small muted">To add an admin, first make them a manager in People.</span>}
+              ) : <span className="small muted">{s ? <>To add an admin, first make them a manager in <Link className="link" href="/settings/members">Members</Link>.</> : `You can add admins once ${t.team.name} has a product.`}</span>}
             </div>
           )}
         </section>

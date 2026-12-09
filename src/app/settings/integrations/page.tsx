@@ -1,10 +1,11 @@
 "use client";
 import { Dots, useStore } from "../../ui";
-import { SettingsHead } from "../parts";
+import { NoProduct, SettingsHead } from "../parts";
 import { Integrations } from "./Integrations";
 
 export default function IntegrationsPage() {
-  const { s } = useStore();
+  const { s, empty } = useStore();
+  if (empty) return <NoProduct title="Integrations" />;
   if (!s) return <div className="page loading"><Dots /></div>;
   return (
     <div className="page w-md">

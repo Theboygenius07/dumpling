@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Check, CircleCheck, CircleX, Copy, Download, Link2, TriangleAlert } from "lucide-react";
 import type { Signoff, Severity } from "@/lib/types";
-import { CALL_WORDS, COVERAGE_MIN, DECISION_WORDS, type Call, type Change, type Problem, type Readiness, type ScriptRow, type StepResult } from "@/lib/readiness";
+import { CALL_WORDS, COVERAGE_MIN, DECISION_WORDS, cycleLabel, type Call, type Change, type Problem, type Readiness, type ScriptRow, type StepResult } from "@/lib/readiness";
 import { Avatar, Dots, Empty, Priority, SEV, Wordmark, ago, post, useStore } from "../ui";
 import "../signoff.css";
 
@@ -68,7 +68,7 @@ export default function SignoffPage() {
 
       <div className="head">
         <div>
-          <div className="eyebrow">{r.product} · {r.cycle.name} · {day(r.cycle.startedAt)} to {day(r.cycle.endsAt)}</div>
+          <div className="eyebrow">{cycleLabel(r.product, r.cycle.name)} · {day(r.cycle.startedAt)} to {day(r.cycle.endsAt)}</div>
           <h1>Can we release?</h1>
           <p>Everything this cycle found, in one place. Dumpling reads the evidence with plain rules. A named person makes the call, and it’s kept with the numbers it was made on.</p>
         </div>
@@ -95,7 +95,7 @@ export default function SignoffPage() {
               {r.why.map((w) => <li key={w.text}><CallMark call={w.call} size={14} />{w.text}</li>)}
             </ul>
           ) : (
-            <p className="so-clear">No blockers or majors open, {r.numbers.stepsRun} of {r.numbers.steps} steps run, and Review is clear.</p>
+            <p className="so-clear">No blockers or majors open, {r.numbers.stepsRun} of {n(r.numbers.steps, "step")} run, and Review is clear.</p>
           )}
           {r.notes.length > 0 && (
             <>
@@ -180,7 +180,7 @@ function Retests({ r }: { r: Readiness }) {
 function Cells({ sc }: { sc: ScriptRow }) {
   return (
     <span className="so-cells" role="img" aria-label={`${sc.title}: ${sc.passed} passed, ${sc.failed} failed, ${sc.off} felt off, ${sc.notRun} not run`}>
-      {sc.rows.map((st) => <i key={st.id} className={st.result} title={`Step ${st.n}: ${st.action} ${RESULT_WORDS[st.result]}${st.runs ? `, ${n(st.runs, "tester")}` : ""}`} />)}
+      {sc.rows.map((st) => <i key={st.id} className={st.result} title={`Step ${st.n}: ${st.action}${/[.!?”"]$/.test(st.action) ? "" : "."} ${RESULT_WORDS[st.result]}${st.runs ? `, ${n(st.runs, "tester")}` : ""}`} />)}
     </span>
   );
 }
@@ -189,7 +189,7 @@ function Coverage({ r }: { r: Readiness }) {
   const { scripts, testers } = r.coverage;
   const x = r.numbers;
   return (
-    <Section title="Script coverage" aside={x.steps ? `${x.stepsRun} of ${x.steps} steps run · ${x.passed} passed · ${x.failed} failed · ${x.off} felt off` : undefined}>
+    <Section title="Script coverage" aside={x.steps ? `${x.stepsRun} of ${n(x.steps, "step")} run · ${x.passed} passed · ${x.failed} failed · ${x.off} felt off` : undefined}>
       {r.empty.scripts ? (
         <p className="so-none">No test scripts yet, so there’s nothing to cover. <Link className="link" href="/settings/scripts">Write the first script</Link></p>
       ) : (
@@ -215,7 +215,7 @@ function Coverage({ r }: { r: Readiness }) {
               <div key={t.id} className="so-trow">
                 <Avatar t={t} size="sm" />
                 <span className="grow clip"><b>{t.name}</b><span className="muted"> · {t.setup}</span></span>
-                <span className="so-meta so-num">{t.run} of {t.of} steps</span>
+                <span className="so-meta so-num">{t.run} of {n(t.of, "step")}</span>
                 <span className="so-meta so-num">{t.failed ? n(t.failed, "failure") : "No failures"}</span>
                 <span className="so-meta so-age">{t.lastAt ? ago(t.lastAt) : "Not started"}</span>
               </div>

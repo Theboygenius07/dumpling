@@ -4,14 +4,38 @@ import {
   Check, ChevronDown, ChevronRight, Clock, GitMerge, Lightbulb, MessageCircleQuestion, Minus, Plus, Sparkles, Split, Ticket as TicketIcon,
 } from "lucide-react";
 import type { Feedback, Group, Kind, Link, Severity, Ticket, TicketDraft } from "@/lib/types";
+import { followUps } from "@/lib/ticketText";
 import {
   Avatar, Dots, KIND, Meter, Priority, SEV, ago, fbOf, first, linkLabel, linksOf, otherEnd, post, stepOf, sureWords, testerOf, topSeverity, type State,
 } from "../ui";
-import { Captured, SourceTag } from "./Captured";
+import { Captured, SourceTag, toolName } from "./Captured";
 
 // One case, as the review queue and the board's side panel both show it.
 
 export type Act = (body: object, done: string, advance?: boolean) => Promise<boolean>;
+
+/** People who tested in Dumpling read replies in My notes. Notes from an app's widget or a connected tool keep no inbox and no email address. */
+const reachable = (f: Feedback) => f.source === "tester";
+
+/** How an unreachable note arrived: "from your app", "through Intercom", "by email". */
+function fromWords(f: Feedback) {
+  const tool = toolName(f);
+  if (tool) return `through ${tool}`;
+  return f.origin?.provider?.toLowerCase() === "email" ? "by email" : "from your app";
+}
+
+/** "Lee", "Lee and Ada", "Lee, Ada and Femi" */
+const names = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
+
+/** Who of a case's people hear back, said plainly for the button that decides it. */
+function toldWords(s: State, members: Feedback[]) {
+  const n = members.length;
+  const told = members.filter(reachable).length;
+  if (n === 1) return told ? "The tester is told." : `${first(testerOf(s, members[0]!.testerId))} sent this ${fromWords(members[0]!)} and can’t be contacted here, so nobody is told.`;
+  if (told === n) return `All ${n} testers are told and credited.`;
+  if (!told) return "These came from your app or a connected tool, so nobody can be told here.";
+  return `${told} of ${n} are told and credited. The others came from your app or a connected tool and can’t be contacted here.`;
+}
 
 /** Dumpling's read of the case in one slim line; the reasoning sits behind each part. */
 function Read({ parts }: { parts: { icon: React.ReactNode; text: React.ReactNode; why: string }[] }) {
@@ -79,13 +103,18 @@ export function GroupCase({ s, g, members, family, act }: { s: State; g: Group; 
 
 function nearby(s: State, g: Group) {
   const out = new Map<string, { f: Feedback; l: Link }>();
+  // A note on its own may also belong to a ticket already made; a group of several can't be split onto one.
+  const alone = g.memberIds.length === 1 && fbOf(s, g.memberIds[0]!)?.status !== "ticketed";
   for (const id of g.memberIds) {
     for (const l of linksOf(s, id)) {
       const o = fbOf(s, otherEnd(l, id));
-      if (!o || g.memberIds.includes(o.id) || o.status === "ticketed" || l.human === "different") continue;
+      if (!o || g.memberIds.includes(o.id) || l.human === "different") continue;
+      const ticketed = o.status === "ticketed";
+      if (ticketed && !(alone && s.tickets.some((t) => t.id === o.ticketId))) continue;
       if (l.score < 0.45 || l.verdict === "different") continue;
-      const prev = out.get(o.id);
-      if (!prev || prev.l.score < l.score) out.set(o.id, { f: o, l });
+      const key = ticketed ? `t:${o.ticketId}` : o.id;
+      const prev = out.get(key);
+      if (!prev || prev.l.score < l.score) out.set(key, { f: o, l });
     }
   }
   return [...out.values()].sort((a, b) => b.l.score - a.l.score).slice(0, 3);
@@ -95,7 +124,7 @@ function nearby(s: State, g: Group) {
 
 function Who({ s, f }: { s: State; f: Feedback }) {
   const t = testerOf(s, f.testerId);
-  const where = stepOf(s, f).step ? `Step ${stepOf(s, f).step!.n}` : f.origin?.page ? (f.origin.page.replace(/^https?:\/\/[^/]+/, "") || "/") : "In the app";
+  const where = stepOf(s, f).step ? `Step ${stepOf(s, f).step!.n}` : f.origin?.page ? (f.origin.page.replace(/^https?:\/\/[^/]+/, "") || "/") : f.source === "tester" ? "General note" : "In the app";
   return (
     <div className="row who-line" style={{ minWidth: 0 }}>
       <Avatar t={t} size="sm" />
@@ -103,6 +132,24 @@ function Who({ s, f }: { s: State; f: Feedback }) {
       <SourceTag f={f} />
       <span className="small muted clip">{t?.env.browser} · {where} · {ago(f.at)}</span>
     </div>
+  );
+}
+
+/** What someone answered on a note, under the question they were asked. */
+function Answers({ s, f }: { s: State; f: Feedback }) {
+  const list = followUps(f);
+  if (!list.length) return null;
+  const name = first(testerOf(s, f.testerId));
+  const manager = s.manager.split(" (")[0] || "You";
+  return (
+    <>
+      {list.map(({ q, a }) => (
+        <div key={a.id} className="qa">
+          {q && <p><span className="muted">{q.from === "manager" ? manager : "Dumpling"} asked:</span> {q.text}</p>}
+          <p><span className="muted">{name} {q ? "answered" : "added"}:</span> {a.text}</p>
+        </div>
+      ))}
+    </>
   );
 }
 
@@ -125,7 +172,6 @@ function Report({ s, f, g, first: isFirst, act }: { s: State; f: Feedback; g: Gr
   const [why, setWhy] = useState(false);
   const best = isFirst ? null : linksOf(s, f.id).find((l) => g.memberIds.includes(otherEnd(l, f.id)));
   const name = first(testerOf(s, f.testerId));
-  const answers = f.messages.filter((m) => m.from === "tester");
   const thin = f.analysis?.evidence === "thin";
   return (
     <div className="report">
@@ -140,7 +186,7 @@ function Report({ s, f, g, first: isFirst, act }: { s: State; f: Feedback; g: Gr
         )}
       </div>
       <div className="quote">{f.text}</div>
-      {answers.map((m) => <p key={m.id} className="report-note"><span className="muted">{name} added:</span> {m.text}</p>)}
+      <Answers s={s} f={f} />
       {!!f.origin?.errors?.length && !f.attachments?.some((x) => x.kind === "console") && <p className="report-note"><span className="muted">Captured by the app:</span> <span className="mono">{f.origin.errors.join(" · ")}</span></p>}
       <Captured f={f} />
       {thin && !!f.analysis?.missing.length && <p className="report-note" style={{ color: "var(--warn)" }}>Needs a little more: {f.analysis.missing.join(", ")}</p>}
@@ -150,7 +196,7 @@ function Report({ s, f, g, first: isFirst, act }: { s: State; f: Feedback; g: Gr
           <button className="btn ghost sm" title="Take this report out of the group" onClick={() => act({ action: "split", feedbackId: f.id }, `${name}’s note is now its own case.`, false)}><Split size={13} />Not the same</button>
         )}
         {/* App users have no inbox in Dumpling, so there is no one to ask. */}
-        {f.status === "new" && f.source === "tester" && <button className="btn ghost sm" onClick={() => setAsking(!asking)} aria-expanded={asking}><MessageCircleQuestion size={13} />Ask {name}</button>}
+        {f.status === "new" && reachable(f) && <button className="btn ghost sm" onClick={() => setAsking(!asking)} aria-expanded={asking}><MessageCircleQuestion size={13} />Ask {name}</button>}
         <KindSwitch f={f} act={act} />
       </ReportTools>
       {asking && <AskBox s={s} f={f} act={act} onDone={() => setAsking(false)} />}
@@ -163,10 +209,13 @@ function Maybe({ s, f, l, g, act }: { s: State; f: Feedback; l: Link; g: Group; 
   const [why, setWhy] = useState(false);
   const name = first(testerOf(s, f.testerId));
   const lab = linkLabel(l);
+  const ticket = f.status === "ticketed" ? s.tickets.find((t) => t.id === f.ticketId) : undefined;
+  const mine = fbOf(s, g.memberIds[0]!);
   return (
     <div className="report maybe">
       <div className="report-head">
         <Who s={s} f={f} />
+        {ticket && <span className="pill sm">{ticket.id}</span>}
         {f.status === "asked" && <span className="pill warn"><Clock size={11} />Waiting on {name}</span>}
         <button className="mchip" onClick={() => setWhy(!why)} aria-expanded={why}>
           <span>{lab.text}</span>
@@ -175,11 +224,16 @@ function Maybe({ s, f, l, g, act }: { s: State; f: Feedback; l: Link; g: Group; 
         </button>
       </div>
       <div className="quote">{f.text}</div>
+      <Answers s={s} f={f} />
       <Captured f={f} />
       {why && <Reasons l={l} />}
       <div className="report-actions">
-        <button className="btn sm" onClick={() => act({ action: "join", feedbackId: f.id, groupId: g.id }, `Added ${name}’s note to this case.`, false)}><GitMerge size={13} />Same problem: add it</button>
-        {f.status === "new" && f.source === "tester" && <button className="btn ghost sm" onClick={() => setAsking(!asking)} aria-expanded={asking}><MessageCircleQuestion size={13} />Ask {name} first</button>}
+        {ticket && mine ? (
+          <button className="btn sm" onClick={() => act({ action: "add-witness", feedbackId: mine.id, ticketId: ticket.id }, `Added to ${ticket.id}.${reachable(mine) ? ` ${first(testerOf(s, mine.testerId))} has been told.` : ""}`)}><GitMerge size={13} />Same problem: add to {ticket.id}</button>
+        ) : (
+          <button className="btn sm" onClick={() => act({ action: "join", feedbackId: f.id, groupId: g.id }, `Added ${name}’s note to this case.`, false)}><GitMerge size={13} />Same problem: add it</button>
+        )}
+        {f.status === "new" && reachable(f) && <button className="btn ghost sm" onClick={() => setAsking(!asking)} aria-expanded={asking}><MessageCircleQuestion size={13} />Ask {name} first</button>}
       </div>
       {asking && <AskBox s={s} f={f} act={act} onDone={() => setAsking(false)} />}
     </div>
@@ -298,43 +352,91 @@ function TicketPanel({ s, g, members, act }: { s: State; g: Group; members: Feed
         </div>
         {members.length === 1 && (
           <div>
-            <button className="link" onClick={() => setReplying(!replying)}>Works as designed? Explain kindly instead</button>
-            {replying && <div style={{ marginTop: 12 }}><ReplyBox s={s} f={members[0]!} purpose="not-a-bug" act={act} /></div>}
+            <button className="link" onClick={() => setReplying(!replying)} aria-expanded={replying}>{reachable(members[0]!) ? "Works as designed? Explain kindly instead" : "Works as designed? Close it instead"}</button>
+            {replying && <div style={{ marginTop: 12 }}>{reachable(members[0]!) ? <ReplyBox s={s} f={members[0]!} purpose="not-a-bug" act={act} /> : <CloseBox s={s} f={members[0]!} as="not-a-bug" act={act} />}</div>}
           </div>
         )}
       </div>
       <div className="decide-foot">
         <button className="btn primary lg block" disabled={!d.title.trim()}
-          onClick={() => act({ action: "create-ticket", groupId: g.id, draft: { ...d, severityWhy: draft.severityWhy } }, `${next} created. ${members.length === 1 ? "The tester has" : `All ${members.length} testers have`} been told.`)}>
+          onClick={() => act({ action: "create-ticket", groupId: g.id, draft: { ...d, severityWhy: draft.severityWhy } }, `${next} created.${toldToast(members)}`)}>
           <TicketIcon size={15} />Create ticket
         </button>
-        <p className="small muted">{members.length === 1 ? "The tester is told." : `All ${members.length} testers are told and credited.`}</p>
+        <p className="small muted">{toldWords(s, members)}</p>
       </div>
     </>
   );
 }
 
+/** The end of a toast once a case is decided: who has heard. */
+function toldToast(members: Feedback[]) {
+  const told = members.filter(reachable).length;
+  if (!told) return "";
+  if (members.length === 1) return " The tester has been told.";
+  return told === members.length ? ` All ${told} testers have been told.` : ` ${told} of ${members.length} have been told.`;
+}
+
+/** For someone who can't be contacted: close the case with a decision, and say plainly that nobody is told. */
+function CloseBox({ s, f, as, act }: { s: State; f: Feedback; as: "not-a-bug" | "question" | "praise"; act: Act }) {
+  const [why, setWhy] = useState("");
+  const name = first(testerOf(s, f.testerId));
+  const tool = toolName(f);
+  const label = as === "not-a-bug" ? "Close as not a bug" : as === "praise" ? "Close it" : "Close the question";
+  return (
+    <div className="stack">
+      <p className="small muted">
+        {name} sent this {fromWords(f)} and can’t be contacted here, so nobody is told.
+        {tool && f.origin?.url && <> You can <a className="link" href={f.origin.url} target="_blank" rel="noreferrer">reply to them in {tool}</a>.</>}
+      </p>
+      {as !== "praise" && (
+        <input className="input" value={why} onChange={(e) => setWhy(e.target.value)} aria-label={as === "not-a-bug" ? "Why it works this way" : "The answer"}
+          placeholder={as === "not-a-bug" ? "Why it works this way, for the decision log" : "The answer, for the decision log"} />
+      )}
+      <button className="btn primary block" onClick={() => act({ action: "close", feedbackId: f.id, as, reason: why.trim() }, as === "not-a-bug" ? "Closed as not a bug. Logged as your call." : as === "praise" ? "Closed. Logged as read." : "Question closed. Logged as your call.")}>{label}</button>
+    </div>
+  );
+}
+
+/** Where an idea goes, and who hears about it. */
+function ideaWords(s: State, members: Feedback[], who: string) {
+  const told = members.filter(reachable).length;
+  const left = members.length - told;
+  const lead = "Not a ticket: it joins a theme the product team plans from";
+  if (!left) return `${lead}, and everyone who asked is told.`;
+  if (!told) return `${lead}. ${members.length === 1 ? `${first(testerOf(s, members[0]!.testerId))} sent this ${fromWords(members[0]!)}` : "These came from your app or a connected tool"} and can’t be contacted here, so nobody is told.`;
+  return `${lead}. ${who[0]!.toUpperCase()}${who.slice(1)} ${told === 1 ? "is" : "are"} told. ${left === 1 ? "1 note came from your app or a connected tool, so that person isn’t" : `${left} notes came from your app or a connected tool, so those people aren’t`} told.`;
+}
+
 function IdeaPanel({ s, g, members, act }: { s: State; g: Group; members: Feedback[]; act: Act }) {
+  const told = members.filter(reachable);
   const [text, setText] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(told.length > 0);
   useEffect(() => {
+    if (!told.length) return;
     let live = true;
-    post<{ text: string }>("/api/draft", { feedbackId: members[0]!.id, purpose: "idea" }).then((r) => { if (live) { setText(r.text); setLoading(false); } }).catch(() => setLoading(false));
+    // One person sees their greeting in the editor. Several each get their own name, added when it's sent.
+    post<{ text: string }>("/api/draft", { feedbackId: told[0]!.id, purpose: "idea", greet: told.length === 1 }).then((r) => { if (live) { setText(r.text); setLoading(false); } }).catch(() => setLoading(false));
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [g.id]);
-  const who = members.length === 1 ? first(testerOf(s, members[0]!.testerId)) : `all ${members.length} testers`;
+  const firsts = [...new Set(told.map((f) => first(testerOf(s, f.testerId))))];
+  const who = told.length === members.length && told.length > 1 ? `all ${told.length} testers` : names(firsts);
   return (
     <>
       <div className="decide-body stack">
-        <div className="panel-head"><span className="label">Ideas backlog</span><span className="drafted"><Sparkles size={12} />Drafted by Dumpling</span></div>
-        <p className="small muted">Not a ticket: it joins a theme the product team plans from, and everyone who asked is told.</p>
-        <label className="field"><span className="label">Message to {who}</span>
-          <textarea className="textarea" style={{ minHeight: 120 }} value={loading ? "Drafting…" : text} onChange={(e) => setText(e.target.value)} />
-        </label>
+        <div className="panel-head"><span className="label">Ideas backlog</span>{told.length > 0 && <span className="drafted"><Sparkles size={12} />Drafted by Dumpling</span>}</div>
+        <p className="small muted">{ideaWords(s, members, who)}</p>
+        {told.length > 0 && (
+          <label className="field"><span className="label">Message to {who}</span>
+            {told.length > 1 && <span className="small muted">Each message starts with “Hi” and the person’s first name.</span>}
+            <textarea className="textarea" style={{ minHeight: 120 }} value={loading ? "Drafting…" : text} onChange={(e) => setText(e.target.value)} />
+          </label>
+        )}
       </div>
       <div className="decide-foot">
-        <button className="btn primary lg block" disabled={loading || !text.trim()} onClick={() => act({ action: "file-idea", groupId: g.id, text }, `Filed in the ideas backlog. ${who[0]!.toUpperCase()}${who.slice(1)} told.`)}><Lightbulb size={15} />File idea and tell {members.length === 1 ? first(testerOf(s, members[0]!.testerId)) : `all ${members.length}`}</button>
+        <button className="btn primary lg block" disabled={loading || (told.length > 0 && !text.trim())} onClick={() => act({ action: "file-idea", groupId: g.id, text }, `Filed in the ideas backlog.${told.length ? ` ${who[0]!.toUpperCase()}${who.slice(1)} told.` : ""}`)}>
+          <Lightbulb size={15} />{told.length ? `File idea and tell ${told.length === members.length && told.length > 1 ? `all ${told.length}` : names(firsts)}` : "File idea"}
+        </button>
       </div>
     </>
   );
@@ -357,12 +459,16 @@ export function KnownCase({ s, g, t, fresh, act }: { s: State; g: Group; t: Tick
         <div className="decide">
           <div className="decide-body end-pad stack">
             <span className="label">Add to {t.id}?</span>
-            <p className="small muted">The tester is told their note counted, and which ticket it joined.</p>
+            <p className="small muted">
+              {fresh.every(reachable) ? `${fresh.length === 1 ? "The tester is" : "Each tester is"} told their note counted, and which ticket it joined.`
+                : !fresh.some(reachable) ? `${fresh.length === 1 ? `${first(testerOf(s, fresh[0]!.testerId))} sent this ${fromWords(fresh[0]!)}` : "These came from your app or a connected tool"} and can’t be contacted here, so nobody is told.`
+                : "People who tested here are told which ticket their note joined. Notes from your app or a connected tool can’t be answered here."}
+            </p>
           </div>
           <div className="decide-foot stack">
             {fresh.map((f) => (
               <div key={f.id} className="decide-row">
-                <button className="btn primary" onClick={() => act({ action: "add-witness", feedbackId: f.id }, `Added to ${t.id}. ${first(testerOf(s, f.testerId))} has been told.`)}><Check size={14} />Add {first(testerOf(s, f.testerId))}’s note</button>
+                <button className="btn primary" onClick={() => act({ action: "add-witness", feedbackId: f.id }, `Added to ${t.id}.${reachable(f) ? ` ${first(testerOf(s, f.testerId))} has been told.` : ""}`)}><Check size={14} />Add {first(testerOf(s, f.testerId))}’s note</button>
                 <button className="btn" onClick={() => act({ action: "split", feedbackId: f.id }, "It’s its own case now.")}>Not the same</button>
               </div>
             ))}
@@ -385,13 +491,23 @@ export function SingleCase({ s, f, act }: { s: State; f: Feedback; act: Act }) {
         <div className="report" style={{ alignSelf: "start" }}>
           <div className="report-head"><Who s={s} f={f} /></div>
           <div className="quote">{f.text}</div>
+          <Answers s={s} f={f} />
           <Captured f={f} />
           <ReportTools><KindSwitch f={f} act={act} /></ReportTools>
         </div>
         <div className="decide">
           <div className="decide-body end-pad stack">
-            <span className="label">{k === "praise" ? "Say thank you" : `Answer ${first(testerOf(s, f.testerId))}`}</span>
-            <ReplyBox s={s} f={f} purpose={k === "praise" ? "thank" : "answer"} act={act} />
+            {reachable(f) ? (
+              <>
+                <span className="label">{k === "praise" ? "Say thank you" : `Answer ${first(testerOf(s, f.testerId))}`}</span>
+                <ReplyBox s={s} f={f} purpose={k === "praise" ? "thank" : "answer"} act={act} />
+              </>
+            ) : (
+              <>
+                <span className="label">{k === "praise" ? "Pass it on" : "Close the question"}</span>
+                <CloseBox s={s} f={f} as={k === "praise" ? "praise" : "question"} act={act} />
+              </>
+            )}
           </div>
         </div>
       </div>

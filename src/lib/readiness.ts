@@ -83,6 +83,34 @@ const OPEN: Ticket["status"][] = ["open", "in-progress", "reopened"];
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const browserOf = (b: string) => b.split(" ")[0] || "Browser";
 
+// A cycle's name often starts with the product's ("Orbit Pay · UAT cycle 1"),
+// so the product is named once wherever the two are shown together.
+const escRe = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** The product's name as a whole word anywhere in a cycle's name. */
+const named = (product: string) => new RegExp(`(?:^|[^\\p{L}\\p{N}])${escRe(product)}(?![\\p{L}\\p{N}])`, "iu");
+
+/**
+ * The cycle's name without the product's in front: "Orbit Pay · UAT cycle 1"
+ * becomes "UAT cycle 1". Only when a separator follows, so "chalk beta · UAT
+ * cycle 1" for the product "chalk" stays whole.
+ */
+export function cycleOnly(product: string, name: string): string {
+  const p = product.trim();
+  const m = p ? name.match(new RegExp(`^${escRe(p)}\\s*(?:[·:|–—-]\\s*|$)`, "iu")) : null;
+  if (!m) return name;
+  return name.slice(m[0].length).trim() || name;
+}
+
+/** The product and the cycle, with the product named once: "Orbit Pay · UAT cycle 1". */
+export function cycleLabel(product: string, name: string): string {
+  const p = product.trim();
+  const c = name.trim();
+  if (!p) return c;
+  if (!c) return p;
+  if (named(p).test(c)) return c;
+  return `${p} · ${c}`;
+}
+
 /** Each tester's latest result on each step: notes first, then passes pressed without one. The newest wins. */
 export function latestMarks(s: Store, marks: Marks = {}): Marks {
   const steps = new Set(s.scripts.flatMap((sc) => sc.steps.map((st) => st.id)));
@@ -216,7 +244,7 @@ export function readiness(s: Store, marks: Marks = {}): Readiness {
 
   if (!stepsRun && !s.tickets.length) reasons.push({ w: 100, call: "not-ready", text: steps ? "Nothing has been tested yet" : "There are no test scripts yet, so nothing has been tested" });
   if (blocking.length)
-    reasons.push({ w: 90, call: "not-ready", text: `${plural(blocking.length, "blocker")} open${reopenedBlocking ? `, ${reopenedBlocking} of them reopened after a fix` : ""}` });
+    reasons.push({ w: 90, call: "not-ready", text: `${plural(blocking.length, "blocker")} open${!reopenedBlocking ? "" : blocking.length === 1 ? ", reopened after a fix" : `, ${reopenedBlocking} of them reopened after a fix`}` });
   if (risky.length) reasons.push({ w: 70, call: "risks", text: `${plural(risky.length, "major problem")} open` });
   const blockerAwaiting = awaiting.filter((p) => BLOCKING.includes(p.severity)).length;
   if (blockerAwaiting) reasons.push({ w: 65, call: "risks", text: `${plural(blockerAwaiting, "blocker")} fixed but not yet retested` });
@@ -228,12 +256,13 @@ export function readiness(s: Store, marks: Marks = {}): Readiness {
   const notes: string[] = [];
   const gaps = scripts.flatMap((x) => x.missingOn.map((b) => `${x.title} not run by anyone on ${b}`));
   notes.push(...gaps.slice(0, ENV_GAPS_SHOWN));
-  if (gaps.length > ENV_GAPS_SHOWN) notes.push(`${gaps.length - ENV_GAPS_SHOWN} more script and browser gaps`);
+  if (gaps.length > ENV_GAPS_SHOWN) notes.push(`${plural(gaps.length - ENV_GAPS_SHOWN, "more script and browser gap")}`);
   const majorAwaiting = awaiting.filter((p) => !BLOCKING.includes(p.severity)).length;
   if (majorAwaiting) notes.push(`${plural(majorAwaiting, "other fix", "other fixes")} waiting for a retest`);
   const minorOpen = count("minor") + count("cosmetic");
-  if (minorOpen) notes.push(`${plural(minorOpen, "minor or cosmetic problem")} open, which don’t hold a release`);
-  if (ideas) notes.push(`${plural(ideas, "idea")} in the backlog, which don’t hold a release`);
+  const holds = (n: number) => (n === 1 ? "which doesn’t hold a release" : "which don’t hold a release");
+  if (minorOpen) notes.push(`${plural(minorOpen, "minor or cosmetic problem")} open, ${holds(minorOpen)}`);
+  if (ideas) notes.push(`${plural(ideas, "idea")} in the backlog, ${holds(ideas)}`);
 
   reasons.sort((a, b) => b.w - a.w);
   const call: Call = reasons.some((r) => r.call === "not-ready") ? "not-ready" : reasons.length ? "risks" : "ready";

@@ -3,13 +3,33 @@
 // with Settings' own sidebar, as in Linear.
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Check, Plus, Trash2, UserPlus, Users } from "lucide-react";
+import { Check, FlaskConical, Plus, Trash2, UserPlus, Users } from "lucide-react";
 import type { Script } from "@/lib/types";
 import { Avatar, Dots, Empty, UpgradeError, lim, post, useStore, type State } from "../ui";
 import { loadTeam, type TeamInfo } from "../chrome";
 
 export function SettingsHead({ title, children }: { title: string; children?: React.ReactNode }) {
   return <div className="head settings-head"><div><h1>{title}</h1>{children && <p>{children}</p>}</div></div>;
+}
+
+/** The team's settings, for someone in no team: say so, and point to starting one. */
+export function NoTeam({ title }: { title: string }) {
+  return (
+    <div className="page w-md">
+      <SettingsHead title={title} />
+      <div className="panel"><Empty title="You’re not in a team yet">A team holds the plan and every product it tests. <Link className="link" href="/welcome">Start one</Link>, or ask a team’s admin to add you.</Empty></div>
+    </div>
+  );
+}
+
+/** A product's settings, for someone with no product: say so, and point to making one. */
+export function NoProduct({ title }: { title: string }) {
+  return (
+    <div className="page w-md">
+      <SettingsHead title={title} />
+      <div className="panel"><Empty title="No product yet">This belongs to a product, and you’re not in one right now. <Link className="link" href="/welcome">Create a product</Link> to set it up.</Empty></div>
+    </div>
+  );
 }
 
 export function WorkspaceTab({ s }: { s: State }) {
@@ -36,7 +56,7 @@ export function WorkspaceTab({ s }: { s: State }) {
       <div className="row end">
         <button className="btn primary" disabled={busy || !f.product.trim()} onClick={async () => {
           setBusy(true);
-          try { await post("/api/workspace", f); await refresh(); toast("Workspace saved."); } catch (e) { toast((e as Error).message); } finally { setBusy(false); }
+          try { await post("/api/workspace", f); await refresh(); toast("Saved."); } catch (e) { toast((e as Error).message); } finally { setBusy(false); }
         }}>{busy ? <Dots /> : <Check size={14} />}Save</button>
       </div>
     </div>
@@ -65,6 +85,7 @@ export function DeleteProduct({ s }: { s: State }) {
             const r = await fetch("/api/workspace", { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ confirm: text }) });
             const j = (await r.json().catch(() => ({}))) as { message?: string };
             if (!r.ok) throw new Error(j.message ?? "That didn’t work. Try again.");
+            // Onboarding sends them on: into their next product by role, or, with none left, to making one for their team.
             location.href = "/welcome";
           } catch (e) { toast((e as Error).message); setBusy(false); }
         }}>{busy ? <Dots /> : "Delete product"}</button>
@@ -76,22 +97,28 @@ export function DeleteProduct({ s }: { s: State }) {
 type MemberRow = { id: string; name: string; email: string; role: "manager" | "tester" | "developer"; you: boolean };
 type InviteRow = { token: string; email: string; role: string; createdAt: string };
 
-export function PeopleTab({ s }: { s: State }) {
+/**
+ * The people who test this product: invite them, see who has joined, change or
+ * remove them. The team's managers and developers are in Members.
+ */
+export function TestersTab({ s }: { s: State }) {
   const { refresh, toast } = useStore();
   const [members, setMembers] = useState<MemberRow[]>([]);
   const [invites, setInvites] = useState<InviteRow[]>([]);
   const [team, setTeam] = useState<TeamInfo | null>(null);
   const [emails, setEmails] = useState("");
-  const [role, setRole] = useState<MemberRow["role"]>("tester");
   const [busy, setBusy] = useState(false);
   const load = async () => {
     const [r, t] = await Promise.all([fetch("/api/members").then((r) => r.json()).catch(() => null), loadTeam()]);
     if (r?.members) { setMembers(r.members); setInvites(r.invites); }
     setTeam(t);
   };
-  useEffect(() => { load(); }, [s.workspace]);
+  useEffect(() => { load(); }, [s.workspace]); // eslint-disable-line react-hooks/exhaustive-deps
   const link = (token: string) => `${location.origin}/signup?invite=${token}`;
   const list = emails.split(/[\s,;]+/).map((x) => x.trim()).filter((x) => x.includes("@"));
+  const testers = members.filter((m) => m.role === "tester");
+  const waiting = invites.filter((i) => i.role === "tester");
+  const product = s.cycle.product;
 
   async function act(body: object, done?: string) {
     setBusy(true);
@@ -110,7 +137,7 @@ export function PeopleTab({ s }: { s: State }) {
     const left: string[] = [];
     for (const [i, email] of list.entries()) {
       try {
-        const r = await post<{ joined?: boolean; token?: string; emailed?: boolean }>("/api/members", { action: "invite", email, role });
+        const r = await post<{ joined?: boolean; token?: string; emailed?: boolean }>("/api/members", { action: "invite", email, role: "tester" });
         if (r.joined) joined++;
         else if (r.emailed) sent++;
         else if (r.token) linked = link(r.token);
@@ -131,43 +158,50 @@ export function PeopleTab({ s }: { s: State }) {
   const cap = team?.plan.testers ?? null;
   return (
     <div className="stack-16">
-      {team && !team.team.demo && (
+      {/* The line keeps its place while the plan loads, so the invite box below doesn't jump. */}
+      {!s.demo && (
         <div className="usage-row">
-          <div className="row between small"><span><b>{used.toLocaleString("en-GB")}</b> of {lim(cap)} testers on {team.plan.name}</span>{team.admin && team.plan.id !== "enterprise" && <Link href="/settings/billing" className="link">{cap != null && used >= cap ? "Upgrade for more" : "See plans"}</Link>}</div>
-          {cap != null && <span className="progress"><i style={{ width: `${Math.min(100, (used / cap) * 100)}%`, background: used >= cap ? "var(--orange)" : undefined }} /></span>}
+          {team ? <>
+            <div className="row between small"><span><b>{used.toLocaleString("en-GB")}</b> of {lim(cap)} testers on {team.plan.name}, across the team</span>{team.admin && team.plan.id !== "enterprise" && <Link href="/settings/billing" className="link">{cap != null && used >= cap ? "Room for more" : "See plans"}</Link>}</div>
+            {cap != null && <span className="progress"><i style={{ width: `${Math.min(100, (used / cap) * 100)}%`, background: used >= cap ? "var(--orange)" : undefined }} /></span>}
+          </> : <>
+            <div className="row between small"><span>&nbsp;</span></div>
+            <span className="progress"><i style={{ width: 0 }} /></span>
+          </>}
         </div>
       )}
       <div className="panel">
         <div className="invite-box">
-          <span className="label">Invite people</span>
-          <div className="invite-row">
-            <textarea className="textarea" rows={list.length > 1 ? 3 : 1} value={emails} onChange={(e) => setEmails(e.target.value)} placeholder="One or more emails" aria-label="Emails to invite" onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && list.length) { e.preventDefault(); inviteAll(); } }} />
-            <select className="select" value={role} onChange={(e) => setRole(e.target.value as MemberRow["role"])} aria-label="Role"><option value="tester">as testers</option><option value="developer">as developers</option><option value="manager">as managers</option></select>
+          <span className="label">Invite testers to {product}</span>
+          <div className="invite-row testers">
+            <textarea className="textarea" rows={list.length > 1 ? 3 : 1} value={emails} onChange={(e) => setEmails(e.target.value)} placeholder="One or more emails" aria-label="Tester emails" onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && list.length) { e.preventDefault(); inviteAll(); } }} />
             <button className="btn primary" disabled={busy || !list.length} onClick={inviteAll}>{busy ? <Dots /> : <UserPlus size={14} />}{list.length > 1 ? `Invite ${list.length}` : "Invite"}</button>
           </div>
           <p className="small muted">{team?.mail ? "Each person gets an email with a link to join." : "Email isn’t set up on this server yet, so you’ll copy each invitation link and send it yourself."} People who already have an account join straight away.</p>
         </div>
-        <div className="lhead flat"><Users size={13} />Members<span className="n">{members.length}</span><span className="aside">Managers decide · testers test · developers fix</span></div>
-        {members.map((m) => (
+        <div className="lhead flat"><FlaskConical size={13} />Testers<span className="n">{testers.length}</span><span className="aside">They follow your scripts and send notes</span></div>
+        {!testers.length && <p className="small muted pad">No testers have joined {product} yet.</p>}
+        {testers.map((m) => (
           <div key={m.id} className="src-row member">
             <Avatar t={m} />
             <div style={{ minWidth: 0 }}><div style={{ fontWeight: 500 }}>{m.name}{m.you && <span className="muted" style={{ fontWeight: 400 }}> · you</span>}</div><div className="small muted clip">{m.email}</div></div>
-            <select className="select" value={m.role} disabled={busy || m.you} onChange={(e) => act({ action: "role", userId: m.id, role: e.target.value }, `${m.name} is now a ${e.target.value}.`)} aria-label={`Role for ${m.name}`}>
-              <option value="manager">Manager</option><option value="tester">Tester</option><option value="developer">Developer</option>
+            <select className="select" value={m.role} disabled={busy || m.you} onChange={(e) => act({ action: "role", userId: m.id, role: e.target.value }, `${m.name} is now a ${e.target.value} in ${product}. They’re in Members now.`)} aria-label={`Role for ${m.name} in ${product}`}>
+              <option value="tester">Tester</option><option value="developer">Developer</option><option value="manager">Manager</option>
             </select>
-            <button className="icon-btn" disabled={busy || m.you} title={m.you ? "Ask another manager to remove you" : "Remove from workspace"} onClick={() => confirm(`Remove ${m.name} from ${s.cycle.product}?`) && act({ action: "remove", userId: m.id }, `${m.name} removed.`)} aria-label={`Remove ${m.name}`}><Trash2 size={14} /></button>
+            <button className="icon-btn" disabled={busy || m.you} title={m.you ? "Ask another manager to remove you" : `Remove from ${product}`} onClick={() => confirm(`Remove ${m.name} from ${product}?`) && act({ action: "remove", userId: m.id }, `${m.name} removed.`)} aria-label={`Remove ${m.name}`}><Trash2 size={14} /></button>
           </div>
         ))}
-        {invites.length > 0 && <div className="lhead flat"><UserPlus size={13} />Waiting to join<span className="n">{invites.length}</span></div>}
-        {invites.map((i) => (
+        {waiting.length > 0 && <div className="lhead flat"><UserPlus size={13} />Waiting to join<span className="n">{waiting.length}</span></div>}
+        {waiting.map((i) => (
           <div key={i.token} className="src-row member">
             <span className="avatar ph-ic"><UserPlus size={13} /></span>
-            <div style={{ minWidth: 0 }}><div style={{ fontWeight: 500 }} className="clip">{i.email}</div><div className="small muted">Invited as {i.role}</div></div>
+            <div style={{ minWidth: 0 }}><div style={{ fontWeight: 500 }} className="clip">{i.email}</div><div className="small muted">Invited to test</div></div>
             <button className="btn sm" onClick={async () => { await navigator.clipboard.writeText(link(i.token)); toast("Invitation link copied."); }}>Copy link</button>
-            <button className="icon-btn" disabled={busy} title="Withdraw invitation" onClick={() => act({ action: "revoke", token: i.token }, "Invitation withdrawn.")} aria-label="Withdraw invitation"><Trash2 size={14} /></button>
+            <button className="icon-btn" disabled={busy} title="Withdraw invitation" onClick={() => act({ action: "revoke", token: i.token }, "Invitation withdrawn.")} aria-label={`Withdraw the invitation for ${i.email}`}><Trash2 size={14} /></button>
           </div>
         ))}
       </div>
+      {!s.demo && <p className="small muted">Managers and developers are in <Link className="link" href="/settings/members">Members</Link>, with everyone’s access across your products.</p>}
       {s.demo && <SampleTesters s={s} />}
     </div>
   );

@@ -10,7 +10,7 @@ export async function POST(req: Request) {
   try {
     if (process.env.DUMPLING_SIGNUP === "invite" && (await db().list("users")).length > 0) {
       const invited = (await db().list<{ email: string }>("invites")).some((x) => x.data.email === (b?.email ?? "").trim().toLowerCase());
-      if (!invited) throw new AuthError("Sign-up is by invitation. Ask a workspace manager to invite you.");
+      if (!invited) throw new AuthError("Sign-up is by invitation. Ask a product’s manager to invite you.");
     }
     if (isDisposable(b?.email ?? "")) throw new AuthError("That looks like a throwaway inbox. Use an address that will still work next week.");
     const user = await signUp(b?.email ?? "", b?.name ?? "", b?.password ?? "");

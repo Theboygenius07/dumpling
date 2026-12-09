@@ -20,7 +20,7 @@ export const OPTIONS = ["Fixed for me", "Still broken"];
 
 const first = (s: Store, f: Feedback) => s.testers.find((t) => t.id === f.testerId)?.name.split(" ")[0] ?? "there";
 const name = (s: Store, testerId: string) => s.testers.find((t) => t.id === testerId)?.name ?? "a tester";
-const say = (f: Feedback, text: string, from: "manager" | "dumpling", extra: Partial<Feedback["messages"][number]> = {}) =>
+const say = (f: Feedback, text: string, from: "dumpling", extra: Partial<Feedback["messages"][number]> = {}) =>
   f.messages.push({ id: uid("m"), at: now(), from, text, ...extra });
 
 /** The witnesses who can be asked: one note per person, and only people with an account. */
@@ -65,8 +65,9 @@ export function setStatus(s: Store, t: Ticket, to: Status, by: string, via: Trac
     withdraw(s, t, `No need to check ticket ${t.id} from before: there’s a newer fix, and you’ll find the question below.`);
     const { ask } = askable(s, t);
     t.retest = { askedAt: now(), results: {} };
+    // Asked by Dumpling itself: whoever marked it fixed didn't write this message.
     for (const f of ask) {
-      say(f, `Hi ${first(s, f)}, ticket ${t.id}, “${t.title}”, has been fixed. Can you check it again, the way you found it?`, "manager", { question: true, options: OPTIONS, retest: t.id });
+      say(f, `Hi ${first(s, f)}, ticket ${t.id}, “${t.title}”, has been fixed. Can you check it again, the way you found it?`, "dumpling", { question: true, options: OPTIONS, retest: t.id });
     }
     fx.push({ kind: "notify", moment: { kind: "fixed", ticketId: t.id, title: t.title, asked: ask.length } });
   }

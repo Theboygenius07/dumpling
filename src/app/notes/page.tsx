@@ -6,8 +6,10 @@ import type { Feedback, Message, Ticket } from "@/lib/types";
 import { Avatar, Dots, Empty, DumplingMark, NOTE_ICON, NOTE_STATUS, Status, ago, post, stepOf, testerOf, useStore, type State } from "../ui";
 import "../sync.css";
 
-/** The open "can you check it again?" on a note, if there is one. */
-const retestOf = (f: Feedback) => [...f.messages].reverse().find((m) => m.retest && m.question && !m.answered && m.from === "manager");
+/** The open "can you check it again?" on a note, if there is one. Dumpling asks it; older notes may say a manager did. */
+const retestOf = (f: Feedback) => [...f.messages].reverse().find((m) => m.retest && m.question && !m.answered);
+/** Written by a person on the team, not sent by Dumpling on its own. */
+const personal = (m: Message) => m.from === "manager" && !m.retest;
 
 export default function NotesPage() {
   const { s, testerId } = useStore();
@@ -34,12 +36,12 @@ function Notes({ s, testerId }: { s: State; testerId: string }) {
   // Most recent activity first: what changed since they last looked is what they came for.
   const last = (f: Feedback) => f.messages.reduce((m, x) => (x.at > m ? x.at : m), f.at);
   const mine = s.feedback.filter((f) => f.testerId === testerId).sort((a, b) => last(b).localeCompare(last(a)));
-  const open = (f: Feedback) => f.messages.some((m) => m.question && !m.answered && m.from === "manager");
+  const open = (f: Feedback) => f.messages.some((m) => m.question && !m.answered && (m.from === "manager" || !!m.retest));
   const current = mine.find((f) => f.id === sel) ?? mine.find(open) ?? mine[0];
   // Pin whatever is showing, so answering a question doesn't swap the note out from under them.
   useEffect(() => { if (current && current.id !== sel) setSel(current.id); }, [current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const tickets = mine.filter((f) => f.status === "ticketed").length;
-  const replied = mine.filter((f) => f.messages.some((m) => m.from === "manager")).length;
+  const replied = mine.filter((f) => f.messages.some(personal)).length;
 
   return (
     <div className="page">
@@ -212,10 +214,11 @@ function Note({ s, f, back }: { s: State; f: Feedback; back: () => void }) {
             if (m.from === "tester") return (
               <div key={m.id} className="msg mine"><Avatar t={testerOf(s, f.testerId)} size="sm" /><div><div className="who"><b>You</b> · {ago(m.at)}</div><div className="bubble">{m.text}</div></div></div>
             );
+            const team = personal(m);
             return (
-              <div key={m.id} className={`msg ${m.from}`}>
-                {m.from === "dumpling" ? <span className="hmark md"><DumplingMark size={14} /></span> : <Avatar t={{ name: manager }} size="sm" />}
-                <div><div className="who"><b>{m.from === "dumpling" ? "Dumpling" : manager}</b>{m.from === "manager" ? " · UAT manager" : ""} · {ago(m.at)}</div><div className="bubble">{m.text}</div></div>
+              <div key={m.id} className={`msg ${team ? "manager" : "dumpling"}`}>
+                {team ? <Avatar t={{ name: manager }} size="sm" /> : <span className="hmark md"><DumplingMark size={14} /></span>}
+                <div><div className="who"><b>{team ? manager : "Dumpling"}</b>{team ? " · UAT manager" : ""} · {ago(m.at)}</div><div className="bubble">{m.text}</div></div>
               </div>
             );
           })}

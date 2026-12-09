@@ -1,9 +1,10 @@
 "use client";
 import { Dots, useStore } from "../../ui";
-import { ScriptsTab, SettingsHead } from "../parts";
+import { NoProduct, ScriptsTab, SettingsHead } from "../parts";
 
 export default function ScriptsPage() {
-  const { s } = useStore();
+  const { s, empty } = useStore();
+  if (empty) return <NoProduct title="Test scripts" />;
   if (!s) return <div className="page loading"><Dots /></div>;
   return (
     <div className="page w-md">

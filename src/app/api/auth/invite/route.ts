@@ -8,5 +8,5 @@ export async function GET(req: Request) {
   const inv = await inviteByToken(new URL(req.url).searchParams.get("token") ?? "");
   if (!inv) return Response.json({ message: "That invitation has been used or withdrawn." }, { status: 404 });
   const [ws] = await workspaceRefs([inv.ws]);
-  return Response.json({ email: inv.email, role: inv.role, workspace: ws?.name ?? "a workspace" });
+  return Response.json({ email: inv.email, role: inv.role, workspace: ws?.name ?? "a product" });
 }

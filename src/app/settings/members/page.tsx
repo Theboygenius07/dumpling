@@ -1,12 +1,13 @@
 "use client";
-// Everyone in the team, across every product: who they are, what they can do
-// where, and who is asking to join. One person is one seat, and seats are free
-// on paid plans, so this page is about access, not counting.
+// The team's managers and developers, across every product: who they are, what
+// they can do where, and who is asking to join. Testers have their own page per
+// product (Settings › Testers); people who only test are shown here on request.
 import "../../workspace.css";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Check, Trash2, UserPlus, X } from "lucide-react";
 import { Avatar, Dots, UpgradeError, ago, gbp, lim, post, useStore } from "../../ui";
-import { SettingsHead } from "../parts";
+import { NoProduct, SettingsHead } from "../parts";
 
 type Role = "manager" | "tester" | "developer";
 type Product = { id: string; name: string };
@@ -30,8 +31,9 @@ const ROLE_NAME: Record<Role, string> = { manager: "Manager", tester: "Tester", 
 const plural = (n: number, one: string) => `${n.toLocaleString("en-GB")} ${n === 1 ? one : one === "person" ? "people" : `${one}s`}`;
 
 export default function MembersPage() {
-  const { s, refresh, toast } = useStore();
+  const { s, empty, refresh, toast } = useStore();
   const [d, setD] = useState<Seats | null>(null);
+  const [allTesters, setAllTesters] = useState(false);
   const [reqs, setReqs] = useState<{ requests: Req[]; products: Product[]; reviewer: boolean } | null>(null);
   const [myDomain, setMyDomain] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -43,7 +45,7 @@ export default function MembersPage() {
     ]);
     setD(a); setReqs(b); setMyDomain(t?.myDomain ?? null);
   };
-  useEffect(() => { load(); }, [s?.workspace]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (s) load(); }, [s?.workspace]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function act(url: string, body: object, done?: string) {
     setBusy(true);
@@ -52,14 +54,20 @@ export default function MembersPage() {
     finally { setBusy(false); }
   }
 
+  if (empty) return <NoProduct title="Members" />;
   if (!s || !d) return <div className="page loading"><Dots /></div>;
   const { seats } = d;
   const editable = new Set(d.canEdit);
   const locked = d.team.demo;
+  // Managers and developers first; people who only test live under each product's Testers.
+  const team = d.people.filter((m) => m.owner || m.admin || m.you || Object.values(m.roles).some((r) => r !== "tester"));
+  const onlyTest = d.people.filter((m) => !team.includes(m));
+  const shown = allTesters ? d.people : team;
+  const teamInvites = d.invites.filter((i) => i.role !== "tester");
 
   return (
     <div className="page w-lg">
-      <SettingsHead title="Members">Everyone in {d.team.name}, across every product. Managers use the team’s seats, one each however many products they manage. Testers and developers are free.</SettingsHead>
+      <SettingsHead title="Members">{d.team.name}’s managers and developers, across every product. Managers use the team’s seats, one each however many products they manage. Developers are free. Testers are invited from each product’s Testers page.</SettingsHead>
       <div className="stack-16">
         <section className="panel">
           <div className="seats-line">
@@ -88,12 +96,12 @@ export default function MembersPage() {
         {!locked && editable.size > 0 && <InviteBox products={d.products.filter((p) => editable.has(p.id))} busy={busy} act={act} />}
 
         <section className="panel">
-          <div className="lhead flat">People<span className="n">{d.people.length}</span><span className="aside">Managers decide · testers test · developers fix</span></div>
+          <div className="lhead flat">{allTesters ? "Everyone" : "Managers and developers"}<span className="n">{shown.length}</span><span className="aside">Managers decide · developers fix · testers test</span></div>
           <div className="mem-table">
             <table>
               <thead><tr><th scope="col">Person</th>{d.products.map((p) => <th key={p.id} scope="col">{p.name}</th>)}<th scope="col"><span className="sr">Remove</span></th></tr></thead>
               <tbody>
-                {d.people.map((m) => (
+                {shown.map((m) => (
                   <tr key={m.id}>
                     <td>
                       <div className="who">
@@ -131,10 +139,17 @@ export default function MembersPage() {
               </tbody>
             </table>
           </div>
-          {d.invites.length > 0 && (
+          {onlyTest.length > 0 && (
+            <div className="mem-more">
+              <span>{allTesters ? "Including" : "Not shown:"} {plural(onlyTest.length, "person")} who only {onlyTest.length === 1 ? "tests" : "test"}. Invite and manage testers in <Link className="link" href="/settings/people">Testers</Link>.</span>
+              <span className="spacer" />
+              <button className="btn ghost sm" onClick={() => setAllTesters(!allTesters)} aria-pressed={allTesters}>{allTesters ? "Hide them" : "Show them here"}</button>
+            </div>
+          )}
+          {(allTesters ? d.invites : teamInvites).length > 0 && (
             <>
-              <div className="lhead flat"><UserPlus size={13} />Invited, not joined yet<span className="n">{d.invites.length}</span></div>
-              {d.invites.map((i) => (
+              <div className="lhead flat"><UserPlus size={13} />Invited, not joined yet<span className="n">{(allTesters ? d.invites : teamInvites).length}</span></div>
+              {(allTesters ? d.invites : teamInvites).map((i) => (
                 <div key={i.token} className="src-row member">
                   <span className="avatar ph-ic"><UserPlus size={13} /></span>
                   <div style={{ minWidth: 0 }}><div className="clip" style={{ fontWeight: 500 }}>{i.email}</div><div className="small muted">{ROLE_NAME[i.role]} in {d.products.find((p) => p.id === i.ws)?.name ?? "a product"} · {ago(i.createdAt)}</div></div>
@@ -231,7 +246,7 @@ function JoinByDomain({ d, myDomain, busy, locked, act }: { d: Seats; myDomain: 
 
 function InviteBox({ products, busy, act }: { products: Product[]; busy: boolean; act: Act }) {
   const [emails, setEmails] = useState("");
-  const [role, setRole] = useState<Role>("tester");
+  const [role, setRole] = useState<Role>("developer");
   const [into, setInto] = useState<string[]>(products.map((p) => p.id).slice(0, 1));
   const list = emails.split(/[\s,;]+/).map((x) => x.trim()).filter((x) => x.includes("@"));
   async function go() {
@@ -241,10 +256,10 @@ function InviteBox({ products, busy, act }: { products: Product[]; busy: boolean
   return (
     <section className="panel">
       <div className="invite-box">
-        <span className="label">Invite people</span>
+        <span className="label">Invite managers and developers</span>
         <div className="invite-row">
           <textarea className="textarea" rows={list.length > 1 ? 3 : 1} value={emails} onChange={(e) => setEmails(e.target.value)} placeholder="One or more emails" aria-label="Emails to invite" />
-          <select className="select" value={role} onChange={(e) => setRole(e.target.value as Role)} aria-label="Role"><option value="tester">as testers</option><option value="developer">as developers</option><option value="manager">as managers</option></select>
+          <select className="select" value={role} onChange={(e) => setRole(e.target.value as Role)} aria-label="Role"><option value="developer">as developers</option><option value="manager">as managers</option></select>
           <button className="btn primary" disabled={busy || !list.length || !into.length} onClick={go}>{busy ? <Dots /> : <UserPlus size={14} />}{list.length > 1 ? `Invite ${list.length}` : "Invite"}</button>
         </div>
         {products.length > 1 && (

@@ -115,9 +115,10 @@ export function CommandMenu({ onClose, onShortcuts }: { onClose: () => void; onS
     for (const n of NAV) if (n.roles.includes(role)) out.push({ id: `nav:${n.href}`, group: "Go to", label: n.label, icon: n.icon, keys: ["G", n.key.toUpperCase()], run: go(n.href) });
     if (role === "manager") {
       out.push(
-        { id: "a:invite", group: "Do", label: "Invite people", sub: "Testers, developers or managers", icon: <UserPlus size={15} />, run: go("/settings/people"), words: "add tester team member" },
+        { id: "a:invite", group: "Do", label: "Invite testers", sub: `To ${s?.cycle.product ?? "this product"}`, icon: <UserPlus size={15} />, run: go("/settings/people"), words: "add tester people" },
+        { id: "a:members", group: "Do", label: "Invite managers or developers", sub: "Your team", icon: <Users size={15} />, run: go("/settings/members"), words: "add team member developer manager people" },
         { id: "a:script", group: "Do", label: "Write a test script", icon: <ListChecks size={15} />, run: go("/settings/scripts"), words: "steps scenario" },
-        { id: "a:ws", group: "Do", label: "New workspace", sub: "Test another product", icon: <Plus size={15} />, run: go("/workspaces/new"), words: "product create" },
+        { id: "a:ws", group: "Do", label: "New product", sub: "Test another product", icon: <Plus size={15} />, run: go("/workspaces/new"), words: "product create workspace" },
         { id: "a:plan", group: "Do", label: s?.team?.plan === "free" ? "Upgrade plan" : "Change plan", icon: <CreditCard size={15} />, run: go("/settings/billing"), words: "billing pricing subscription invoice" },
       );
     }
@@ -133,7 +134,7 @@ export function CommandMenu({ onClose, onShortcuts }: { onClose: () => void; onS
     }
     for (const w of workspaces) {
       if (w.id === s?.workspace) continue;
-      out.push({ id: `w:${w.id}`, group: "Workspaces", label: `Switch to ${w.name}`, icon: <span className="ws-prod sm">{w.name.slice(0, 1).toUpperCase()}</span>, run: async () => { onClose(); await switchTo(w.id); router.push(role === "tester" ? "/test" : "/review"); } });
+      out.push({ id: `w:${w.id}`, group: "Products", label: `Switch to ${w.name}`, icon: <span className="ws-prod sm">{w.name.slice(0, 1).toUpperCase()}</span>, run: async () => { onClose(); await switchTo(w.id); router.push(role === "tester" ? "/test" : "/review"); } });
     }
     out.push(
       { id: "p:light", group: "Preferences", label: "Light theme", icon: <Sun size={15} />, run: () => { applyTheme("light"); onClose(); }, words: "appearance colour mode" },
@@ -260,12 +261,15 @@ export function UpgradeModal() {
   const nextId = NEXT_PLAN[ask.limit.plan] ?? "team";
   const next = info?.plans.find((p) => p.id === nextId);
   const price = next ? priceOf(next, interval) : null;
-  const title = { testers: "Room for more testers", managers: "Room for more managers", workspaces: "Test another product", integrations: "Send tickets to your tracker", ai: "Let AI read every note", export: "Export the decision log", api: "Send feedback from your server" }[ask.limit.kind];
+  const title = { testers: "Room for more testers", managers: "Room for more managers", workspaces: "Test another product", integrations: "Send tickets to your tracker", ai: "Let AI read every note", export: "Export the decision log", api: "Bring in feedback from your other tools" }[ask.limit.kind];
+  // Without payments switched on, a paid plan starts with a conversation, and staying put is always fine.
+  const off = info?.billing === "off" && info.admin && !info.team.demo && nextId !== "enterprise";
   return (
     <Modal label={title} onClose={close} className="upgrade">
       <div className="modal-head"><span className="up-mark"><DumplingMark size={16} /></span><span className="grow" /><button className="icon-btn" onClick={close} aria-label="Close"><X size={16} /></button></div>
       <h2>{title}</h2>
       <p className="up-msg">{ask.message}</p>
+      {off && <p className="up-msg">Paid plans are opened by contacting us for now. Write to us and we’ll set {info!.team.name} up.</p>}
       {!info ? <div className="up-card"><span className="dots"><i /><i /><i /></span></div> : next && (
         <div className="up-card">
           <div className="row between"><b>{next.name}</b>{next.monthly != null && <Seg value={interval} onChange={setIv} />}</div>
@@ -287,13 +291,17 @@ export function UpgradeModal() {
           <p className="small muted">This is the demo, so its plan can’t change. <Link className="link" href="/signup" onClick={close}>Start your own team</Link> to try it.</p>
         ) : nextId === "enterprise" ? (
           <a className="btn primary lg" href={contactHref("Dumpling Enterprise")}>Talk to us <ArrowRight size={14} /></a>
+        ) : off ? (
+          <a className="btn primary lg" href={contactHref(`Dumpling ${next?.name ?? "Team"} for ${info!.team.name}`)}>Talk to us <ArrowRight size={14} /></a>
         ) : (
-          <button className="btn primary lg" disabled={!info || busy || info.billing === "off"} onClick={async () => {
+          <button className="btn primary lg" disabled={!info || busy} onClick={async () => {
             setBusy(true); setErr(null);
             try { await choosePlan(nextId, interval); } catch (e) { setErr((e as Error).message); setBusy(false); }
           }}>{busy ? <span className="dots"><i /><i /><i /></span> : <>{info?.team.status === "none" ? "Start 14-day free trial" : `Upgrade to ${next?.name ?? "Team"}`} <ArrowRight size={14} /></>}</button>
         )}
-        <Link href="/settings/billing" className="btn ghost lg" onClick={close}>Compare plans</Link>
+        {off
+          ? <button className="btn ghost lg" onClick={close}>Stay on {info!.plan.name}</button>
+          : <Link href="/settings/billing" className="btn ghost lg" onClick={close}>Compare plans</Link>}
       </div>
     </Modal>
   );
@@ -366,20 +374,29 @@ export function GetStarted({ s }: { s: State }) {
   );
 }
 
-/** Settings has its own sidebar, as in Linear: the workspace, the team, and you. */
+/**
+ * Settings has its own sidebar, as in Linear: the product, the team, and you.
+ * Someone with no product still sees their team's pages if they administer one.
+ */
 export function SettingsNav({ s, path }: { s: State | null; path: string }) {
+  const { empty, me } = useStore();
+  const [team, setTeam] = useState<{ name: string; admin: boolean } | null>(null);
+  useEffect(() => {
+    if (!empty) return;
+    loadTeam().then((t) => setTeam(t ? { name: t.team.name, admin: t.admin } : null));
+  }, [empty]);
   const manager = s?.me.role === "manager";
   const item = (href: string, label: string, icon: React.ReactNode) => (
     <Link key={href} href={href} className={`sitem ${path === href ? "on" : ""}`}>{icon}{label}</Link>
   );
   return (
     <>
-      <Link href={manager ? "/review" : s?.me.role === "developer" ? "/tickets" : "/test"} className="sitem back"><ArrowRight size={15} style={{ transform: "rotate(180deg)" }} />Back to Dumpling</Link>
+      <Link href={empty ? "/welcome" : manager ? "/review" : s?.me.role === "developer" ? "/tickets" : "/test"} className="sitem back"><ArrowRight size={15} style={{ transform: "rotate(180deg)" }} />Back to Dumpling</Link>
       {manager && s && (
         <>
           <div className="sgroup clip">{s.cycle.product}</div>
           {item("/settings", "General", <Settings size={15} />)}
-          {item("/settings/people", "People", <Users size={15} />)}
+          {item("/settings/people", "Testers", <FlaskConical size={15} />)}
           {item("/settings/scripts", "Test scripts", <ListChecks size={15} />)}
           {item("/settings/integrations", "Integrations", <Plug size={15} />)}
           <div className="sgroup clip">{s.team?.name ?? "Team"}</div>
@@ -388,8 +405,15 @@ export function SettingsNav({ s, path }: { s: State | null; path: string }) {
           {item("/settings/billing", "Plan and billing", <CreditCard size={15} />)}
         </>
       )}
+      {empty && team?.admin && (
+        <>
+          <div className="sgroup clip">{team.name}</div>
+          {item("/settings/team", "Team", <Users size={15} />)}
+          {item("/settings/billing", "Plan and billing", <CreditCard size={15} />)}
+        </>
+      )}
       <div className="sgroup">You</div>
-      {item("/settings/account", "Account", <Avatar t={s?.me ?? { name: "You" }} size="sm" />)}
+      {item("/settings/account", "Account", <Avatar t={s?.me ?? me ?? { name: "You" }} size="sm" />)}
       {item("/settings/appearance", "Appearance", <Sun size={15} />)}
     </>
   );

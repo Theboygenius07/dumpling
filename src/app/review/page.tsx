@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Dots, Empty, KIND, Priority, Status, ago, first, post, queue, testerOf, topSeverity, useStore, type Item, type State } from "../ui";
 import { GroupCase, KnownCase, SingleCase, type Act } from "./Case";
+import { NoNotes } from "./NoNotes";
 import { ViewSwitch } from "./ViewSwitch";
 
 const phone = () => typeof window !== "undefined" && matchMedia("(max-width: 860px)").matches;
@@ -95,7 +96,7 @@ export default function ReviewPage() {
       {current ? (
         <Case key={current.id} s={s} item={current} n={idx + 1} total={items.length} go={go} act={act} back={back} />
       ) : (
-        <div className="case"><Empty mood="sleep" title="All decided">Every note has had a person’s decision. New notes appear here as they arrive.</Empty></div>
+        <div className="case">{s.feedback.length ? <Empty mood="sleep" title="All decided">Every note has had a person’s decision. New notes appear here as they arrive.</Empty> : <NoNotes />}</div>
       )}
     </div>
   );

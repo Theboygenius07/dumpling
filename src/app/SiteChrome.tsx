@@ -18,7 +18,7 @@ export function useDemo() {
   const go = async () => {
     setBusy(true); setErr(null);
     const r = await fetch("/api/auth/demo", { method: "POST" }).catch(() => null);
-    if (r?.ok) location.href = "/insights";
+    if (r?.ok) location.href = "/review";
     else { setErr("The demo didn’t open. Try again in a moment."); setBusy(false); }
   };
   return { busy, err, go };

@@ -71,7 +71,7 @@ export async function read(ws: string | null): Promise<Store | null> {
 export function change<T>(ws: string | null, fn: (s: Store) => Promise<T> | T): Promise<T> {
   return db().tx(async (t) => {
     const s = ws ? await t.get<Store>("workspaces", ws) : null;
-    if (!s || !ws) throw new Error("No workspace yet. Create one, or open the demo.");
+    if (!s || !ws) throw new Error("No product yet. Create one, or open the demo.");
     const before = JSON.parse(JSON.stringify({ sources: s.sources ?? [], cycle: s.cycle })) as Store;
     setProduct(s.cycle);
     const out = await fn(s);

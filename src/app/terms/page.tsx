@@ -15,7 +15,7 @@ export default function TermsPage() {
         <p className="legal-lead">These are the terms for using Dumpling. They’re short on purpose. By making an account, you agree to them. Questions go to <a href={contactHref()}>{CONTACT_EMAIL}</a>.</p>
 
         <h2>Accounts</h2>
-        <p>An account is for one person. Keep your password to yourself; you’re responsible for what’s done with your account. A team’s admins choose its plan and who joins its workspaces.</p>
+        <p>An account is for one person. Keep your password to yourself; you’re responsible for what’s done with your account. A team’s admins choose its plan, and its managers choose who joins its products.</p>
 
         <h2>Your content</h2>
         <p>What your team and your testers put into Dumpling stays yours. You let us store it and process it only to run Dumpling for you, as the <Link href="/privacy">privacy page</Link> describes. If you invite testers or collect feedback from your app’s users, it’s up to you to have the right to collect what they send.</p>

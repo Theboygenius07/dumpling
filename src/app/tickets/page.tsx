@@ -3,8 +3,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Check, Copy, RefreshCw, RotateCcw, Send, Sparkles } from "lucide-react";
 import type { Ticket, Tracker } from "@/lib/types";
-import { ticketMarkdown } from "@/lib/ticketText";
-import { Avatar, Dots, Empty, Priority, SEV, Status, ago, fbOf, post, stepOf, testerOf, useStore, type State } from "../ui";
+import { followUps, ticketMarkdown } from "@/lib/ticketText";
+import { Avatar, Dots, Empty, Priority, SEV, Status, ago, fbOf, first, post, stepOf, testerOf, useStore, type State } from "../ui";
+import { Captured } from "../review/Captured";
 import "../sync.css";
 
 type TStatus = Ticket["status"];
@@ -57,13 +58,15 @@ export default function TicketsPage() {
   }, [refresh, toast]);
 
   // Where tickets can go, and, on opening the page, a quiet check of where the sent ones are.
+  const ready = !!s;
   useEffect(() => {
+    if (!ready) return;
     fetch("/api/tickets/push").then((r) => (r.ok ? r.json() : null)).then((c: Conn | null) => {
       setConn(c);
       if (c?.syncedAt) setSynced(c.syncedAt);
       if (c && TRACKERS.some((t) => c[t]) && !asked.current) { asked.current = true; void sync(false); }
     }).catch(() => {});
-  }, [sync]);
+  }, [sync, ready]);
 
   if (!s) return <div className="page loading"><Dots /></div>;
   const tickets = [...s.tickets].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -117,7 +120,7 @@ export default function TicketsPage() {
   );
 }
 
-const markdown = (s: State, t: Ticket) => `## ${t.id}: ${t.title}\n${ticketMarkdown(s, t)}`;
+const markdown = (s: State, t: Ticket) => `## ${t.id}: ${t.title}\n${ticketMarkdown(s, t, location.origin)}`;
 
 /** Who was asked to check the fix, and what they said. People from an app's widget can't be asked here. */
 function witnessesOf(s: State, t: Ticket) {
@@ -141,6 +144,7 @@ function Issue({ s, t, conn }: { s: State; t: Ticket; conn: Conn | null }) {
   const browsers = [...new Set(w.map((f) => testerOf(s, f.testerId)?.env.browser))];
   const step = w[0] ? stepOf(s, w[0]) : null;
   const manager = t.approvedBy.split(" (")[0]!;
+  const asker = s.manager.split(" (")[0] || manager;
   const status = t.status ?? "open";
   return (
     <div className="issue" id="issue">
@@ -174,7 +178,13 @@ function Issue({ s, t, conn }: { s: State; t: Ticket; conn: Conn | null }) {
                   <div>
                     <div className="small"><b style={{ fontWeight: 500 }}>{p?.name}</b> <span className="muted">reported it · {p?.env.browser} · {p?.env.os} · {p?.env.device} · {ago(f.at)}</span></div>
                     <div className="quote">{f.text}</div>
-                    {f.messages.filter((m) => m.from === "tester" && !m.retest).map((m) => <p key={m.id} className="small" style={{ marginTop: 8 }}><span className="muted">Follow-up:</span> {m.text}</p>)}
+                    {followUps(f).map(({ q, a }) => (
+                      <div key={a.id} className="qa">
+                        {q && <p><span className="muted">{q.from === "manager" ? asker : "Dumpling"} asked:</span> {q.text}</p>}
+                        <p><span className="muted">{first(p)} {q ? "answered" : "added"}:</span> {a.text}</p>
+                      </div>
+                    ))}
+                    <Captured f={f} />
                   </div>
                 </div>
               );

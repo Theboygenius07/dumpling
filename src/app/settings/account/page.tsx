@@ -6,7 +6,7 @@ import { SettingsHead } from "../parts";
 type Acc = { user: { id: string; name: string; email: string }; sessions: number; guest: boolean };
 
 export default function AccountPage() {
-  const { refresh, toast } = useStore();
+  const { s, empty, refresh, toast } = useStore();
   const [a, setA] = useState<Acc | null>(null);
   const [name, setName] = useState("");
   const [pw, setPw] = useState({ current: "", password: "" });
@@ -17,7 +17,9 @@ export default function AccountPage() {
     setA(r);
     if (r) setName(r.user.name);
   };
-  useEffect(() => { load(); }, []);
+  // Wait until the session is known, so a signed-out visit goes quietly to sign in.
+  const known = !!s || empty;
+  useEffect(() => { if (known) load(); }, [known]);
   if (!a) return <div className="page loading"><Dots /></div>;
   async function run(key: string, body: object, done: string) {
     setBusy(key);
@@ -27,7 +29,7 @@ export default function AccountPage() {
   const lock = a.guest;
   return (
     <div className="page w-md">
-      <SettingsHead title="Account">{lock ? "You’re using a demo account. Make your own to keep your work." : "Your name, password and sign-ins. These follow you into every workspace."}</SettingsHead>
+      <SettingsHead title="Account">{lock ? "You’re using a demo account. Make your own to keep your work." : "Your name, password and sign-ins. These follow you into every product."}</SettingsHead>
       <div className="stack-16">
         <section className="panel pad stack-16">
           <h3>Profile</h3>

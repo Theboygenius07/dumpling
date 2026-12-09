@@ -1,4 +1,5 @@
 import { access } from "@/lib/access";
+import { appUrl } from "@/lib/billing";
 import { IntegrationError, NAMES, TRACKERS, integrations, placeOf, publicIntegrations, pushTicket, type Target } from "@/lib/integrations";
 import { change, now, read } from "@/lib/store";
 import { ticketMarkdown } from "@/lib/ticketText";
@@ -38,7 +39,7 @@ export async function POST(req: Request) {
   if (sending.has(key)) return Response.json({ message: "Already sending, one moment." }, { status: 409 });
   sending.add(key);
   try {
-    const out = await pushTicket(target, cfg, t, ticketMarkdown(s, t));
+    const out = await pushTicket(target, cfg, t, ticketMarkdown(s, t, appUrl(req)));
     const pushed = { url: out.url, ref: out.ref, ...(out.state ? { state: out.state } : {}), syncedAt: now() };
     await change(a.ws, (st) => {
       const tt = st.tickets.find((x) => x.id === t.id);

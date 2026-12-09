@@ -26,7 +26,7 @@ export async function GET(req: Request) {
   const a = await access(req, "ship");
   if (a instanceof Response) return a;
   const s = await read(a.ws);
-  if (!s) return Response.json({ message: "No workspace yet." }, { status: 404 });
+  if (!s) return Response.json({ message: "No product yet." }, { status: 404 });
   const r = readiness(s, await marksOf(a.ws, s));
   const signoffs = [...(s.signoffs ?? [])].sort((x, y) => y.at.localeCompare(x.at));
   const link = a.role === "manager" ? await db().get<Link>("reportlinks", a.ws) : null;

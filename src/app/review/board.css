@@ -24,6 +24,7 @@
 .board.panning .board-canvas, .board.panning .frame, .board.panning .sticky-slot, .board.dragging .board-canvas, .board.dragging .frame, .board.dragging .sticky-slot { cursor: grabbing; }
 .board-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
 .board-empty { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.board-empty .review-empty { pointer-events: auto; }
 
 /* ---------- bands, frames, stickies (world units) ---------- */
 .band-label { position: absolute; left: 0; top: 0; display: flex; align-items: baseline; gap: 10px; font-size: 22px; font-weight: 600; letter-spacing: -0.015em; color: var(--text-2); white-space: nowrap; transform-origin: 0 100%; pointer-events: none; }

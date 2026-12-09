@@ -91,7 +91,7 @@ export async function checkout(req: Request, t: Team, plan: PlanId, interval: In
   const base = appUrl(req);
   if (!["team", "business"].includes(plan)) throw new Error("Choose Team or Business.");
   const mode = billingMode();
-  if (mode === "off") throw new Error(`Payments aren’t switched on yet. Email ${CONTACT_EMAIL} and we’ll set you up.`);
+  if (mode === "off") throw new Error(`Paid plans are opened by contacting us for now. Email ${CONTACT_EMAIL} and we’ll set you up.`);
   if (mode === "sandbox") {
     // A trial starts the first time a team upgrades, and survives a change of plan.
     const trial = t.trialEnd === null;

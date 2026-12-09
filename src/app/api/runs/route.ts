@@ -19,7 +19,7 @@ export async function POST(req: Request) {
     if (!sc?.steps.some((st) => st.id === b.stepId)) return null;
     return { s, testerId: testerFor(s, a, req, b.testerId)! };
   });
-  if (!out) return Response.json({ message: "That step isn’t in this workspace’s scripts." }, { status: 400 });
+  if (!out) return Response.json({ message: "That step isn’t in this product’s scripts." }, { status: 400 });
   await recordRun(a.ws, out.s, out.testerId, b.stepId!, verdict);
   return Response.json({ ok: true });
 }

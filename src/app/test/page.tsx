@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Check, CircleCheck, ExternalLink, ImagePlus, Lightbulb, ListChecks, Lock, Monitor, Send, TriangleAlert, X } from "lucide-react";
+import { ArrowRight, Check, CircleCheck, ExternalLink, Heart, ImagePlus, Lightbulb, ListChecks, Lock, MessageSquarePlus, Monitor, Send, TriangleAlert, X } from "lucide-react";
 import type { Analysis, Feedback, Script, Step, Verdict } from "@/lib/types";
 import { Avatar, Dots, Empty, EVIDENCE, DumplingMark, KIND, Meter, post, testerOf, useStore, type State } from "../ui";
 import "../capture.css";
@@ -9,12 +9,42 @@ import "../capture.css";
 type Similar = { id: string; summary: string; count: number; ticketId: string | null; score: number; sameStep: boolean };
 type Coach = { analysis: Analysis | null; similar: Similar[] };
 
-const CHOICES: { v: Verdict; label: string; hint: string; icon: React.ReactNode; bg: string; fg: string; prompt: string }[] = [
-  { v: "worked", label: "It worked", hint: "Happened as expected", icon: <Check size={14} strokeWidth={3} />, bg: "var(--green)", fg: "#fff", prompt: "" },
-  { v: "failed", label: "It didn’t work", hint: "Broke, stuck or wrong", icon: <X size={14} strokeWidth={3} />, bg: "var(--red)", fg: "#fff", prompt: "What happened instead? Your own words are perfect." },
-  { v: "off", label: "Something felt off", hint: "Worked, but…", icon: <TriangleAlert size={13} strokeWidth={2.6} />, bg: "var(--orange)", fg: "#fff", prompt: "What felt off? Even “it was weird” is a good start." },
-  { v: "idea", label: "I have an idea", hint: "Could be better", icon: <Lightbulb size={13} strokeWidth={2.6} />, bg: "var(--violet)", fg: "#fff", prompt: "What would make this better?" },
+type ChoiceId = "worked" | "failed" | "off" | "idea" | "praise";
+const CHOICES: { id: ChoiceId; v: Verdict; label: string; hint: string; icon: React.ReactNode; bg: string; fg: string; prompt: string }[] = [
+  { id: "worked", v: "worked", label: "It worked", hint: "Happened as expected", icon: <Check size={14} strokeWidth={3} />, bg: "var(--green)", fg: "#fff", prompt: "" },
+  { id: "failed", v: "failed", label: "It didn’t work", hint: "Broke, stuck or wrong", icon: <X size={14} strokeWidth={3} />, bg: "var(--red)", fg: "#fff", prompt: "What happened instead? Your own words are perfect." },
+  { id: "off", v: "off", label: "Something felt off", hint: "Worked, but…", icon: <TriangleAlert size={13} strokeWidth={2.6} />, bg: "var(--orange)", fg: "#fff", prompt: "What felt off? Even “it was weird” is a good start." },
+  { id: "idea", v: "idea", label: "I have an idea", hint: "Could be better", icon: <Lightbulb size={13} strokeWidth={2.6} />, bg: "var(--violet)", fg: "#fff", prompt: "What would make this better?" },
+  // Praise counts as a pass: the step worked, and they want to say so.
+  { id: "praise", v: "worked", label: "I liked something", hint: "Worth passing on", icon: <Heart size={13} strokeWidth={2.6} />, bg: "var(--pink)", fg: "#fff", prompt: "What did you like? The team will hear it." },
 ];
+const choice = (id: ChoiceId) => CHOICES.find((c) => c.id === id)!;
+
+// A note that isn't about one step, sorted the way the feedback button in an app sorts them.
+const KINDS: { id: ChoiceId; label: string; prompt: string }[] = [
+  { id: "failed", label: "Problem", prompt: "What went wrong, and where? Your own words are perfect." },
+  { id: "idea", label: "Idea", prompt: "What would make it better?" },
+  { id: "praise", label: "Praise", prompt: "What did you like?" },
+];
+
+// ---------- drafts ----------
+// A half-written note is kept in this browser for each script and step, so a
+// reload or a closed tab doesn't lose it. It's cleared once the note is sent.
+
+type Draft = { v: ChoiceId; text: string; at: number };
+const draftKey = (ws: string, testerId: string, scriptId: string, stepId: string | null) => `dumpling.draft:${ws}:${testerId}:${scriptId}:${stepId ?? "general"}`;
+function loadDraft(key: string): Draft | null {
+  try {
+    const d = JSON.parse(localStorage.getItem(key) ?? "null") as Draft | null;
+    return d && typeof d.text === "string" && CHOICES.some((c) => c.id === d.v) ? d : null;
+  } catch { return null; }
+}
+function saveDraft(key: string, v: ChoiceId, text: string) {
+  try { localStorage.setItem(key, JSON.stringify({ v, text, at: Date.now() } satisfies Draft)); } catch {}
+}
+function dropDraft(key: string) {
+  try { localStorage.removeItem(key); } catch {}
+}
 
 export default function TestPage() {
   const { s, testerId } = useStore();
@@ -49,11 +79,32 @@ function Runner({ s, testerId }: { s: State; testerId: string }) {
   }, [s.feedback, testerId, local, passes]);
 
   const script = s.scripts.find((x) => x.id === scriptId)!;
-  const [current, setCurrent] = useState<string | null>(() => script.steps.find((st) => !marks[st.id])?.id ?? null);
-  useEffect(() => { setCurrent(script.steps.find((st) => !marks[st.id])?.id ?? null); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [scriptId, passes === null]);
+  const keyOf = (stepId: string | null) => draftKey(s.workspace, testerId, script.id, stepId);
+  // Open where they were: the step with the latest half-written note, else the first one not done.
+  const opening = () => {
+    let best: { id: string; at: number } | null = null;
+    for (const st of script.steps) {
+      const d = loadDraft(keyOf(st.id));
+      if (d && (!best || d.at > best.at)) best = { id: st.id, at: d.at };
+    }
+    return best?.id ?? script.steps.find((st) => !marks[st.id])?.id ?? null;
+  };
+  const [current, setCurrent] = useState<string | null>(opening);
+  useEffect(() => { setCurrent(opening()); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [scriptId, passes === null]);
 
   const done = script.steps.filter((st) => marks[st.id]).length;
-  const advance = (st: Step) => setCurrent(script.steps.find((x) => x.n > st.n && !marks[x.id])?.id ?? null);
+  // Moving on puts the keyboard on the next step, so nobody has to find their place again.
+  const focusNext = useRef(false);
+  const finished = useRef<HTMLDivElement>(null);
+  const advance = (st: Step) => {
+    focusNext.current = true;
+    setCurrent(script.steps.find((x) => x.n > st.n && !marks[x.id])?.id ?? null);
+  };
+  useEffect(() => {
+    if (current !== null || !focusNext.current) return;
+    focusNext.current = false;
+    finished.current?.focus();
+  }, [current, done]);
 
   return (
     <div className="page runner">
@@ -103,8 +154,8 @@ function Runner({ s, testerId }: { s: State; testerId: string }) {
                 </div>
                 <div className="sbody">
                   {isCur ? (
-                    <StepCard s={s} script={script} step={st} testerId={testerId} mark={mark}
-                      onWorked={() => { setLocal((m) => ({ ...m, [st.id]: "worked" })); advance(st); post("/api/runs", { testerId, scriptId: script.id, stepId: st.id, verdict: "worked" }).catch(() => {}); }}
+                    <StepCard s={s} script={script} step={st} testerId={testerId} mark={mark} storeKey={keyOf(st.id)} focusRef={focusNext}
+                      onWorked={() => { dropDraft(keyOf(st.id)); setLocal((m) => ({ ...m, [st.id]: "worked" })); advance(st); post("/api/runs", { testerId, scriptId: script.id, stepId: st.id, verdict: "worked" }).catch(() => {}); }}
                       onSent={(v) => setLocal((m) => ({ ...m, [st.id]: v }))}
                       onNext={() => advance(st)} />
                   ) : (
@@ -118,23 +169,31 @@ function Runner({ s, testerId }: { s: State; testerId: string }) {
             );
           })}
           {current === null && done === script.steps.length && (
-            <div className="success inset">
+            <div className="success inset" ref={finished} tabIndex={-1}>
               <span className="tick"><Check size={16} strokeWidth={3} /></span>
               <div><h3>Script finished. Thank you.</h3><p className="small" style={{ marginTop: 4 }}>Everything you sent is with the team. <Link href="/notes" className="link">See what happens to it</Link>.</p></div>
             </div>
           )}
         </div>
+        <GeneralNote key={script.id} s={s} script={script} testerId={testerId} storeKey={keyOf(null)} />
       </section>
     </div>
   );
 }
 
-function StepCard({ s, script, step, testerId, mark, onWorked, onSent, onNext }: {
-  s: State; script: Script; step: Step; testerId: string; mark?: Verdict;
+function StepCard({ s, script, step, testerId, mark, storeKey, focusRef, onWorked, onSent, onNext }: {
+  s: State; script: Script; step: Step; testerId: string; mark?: Verdict; storeKey: string; focusRef: React.RefObject<boolean>;
   onWorked: () => void; onSent: (v: Verdict) => void; onNext: () => void;
 }) {
-  const [verdict, setVerdict] = useState<Verdict | null>(null);
+  const [picked, setPicked] = useState<ChoiceId | null>(() => loadDraft(storeKey)?.v ?? null);
   const [sent, setSent] = useState<Feedback | null>(null);
+  const firstChoice = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!focusRef.current) return;
+    focusRef.current = false;
+    firstChoice.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (
     <div className="scard">
       <div className="scard-top">
@@ -145,20 +204,21 @@ function StepCard({ s, script, step, testerId, mark, onWorked, onSent, onNext }:
       <div className="expect"><CircleCheck size={16} /><span><b>What should happen: </b>{step.expected}</span></div>
 
       {sent ? (
-        <Sent s={s} f={sent} onNext={onNext} />
+        <Sent s={s} f={sent} next={{ label: "Next step", onClick: onNext }} />
       ) : (
         <>
           <div className="label" style={{ marginTop: 20 }}>How did it go?</div>
           <div className="choices">
-            {CHOICES.map((c) => (
-              <button key={c.v} className={`choice ${verdict === c.v ? "on" : ""}`} onClick={() => (c.v === "worked" ? onWorked() : setVerdict(c.v))}>
+            {CHOICES.map((c, i) => (
+              <button key={c.id} ref={i === 0 ? firstChoice : undefined} className={`choice ${picked === c.id ? "on" : ""}`} aria-pressed={c.id === "worked" ? undefined : picked === c.id}
+                onClick={() => (c.id === "worked" ? onWorked() : setPicked(c.id))}>
                 <span className="ic" style={{ background: c.bg, color: c.fg }}>{c.icon}</span>
                 <span><b>{c.label}</b><span>{c.hint}</span></span>
               </button>
             ))}
           </div>
-          {verdict && verdict !== "worked" && (
-            <Composer key={verdict} s={s} testerId={testerId} scriptId={script.id} step={step} verdict={verdict} onSent={(f) => { setSent(f); onSent(verdict); }} />
+          {picked && picked !== "worked" && (
+            <Composer key={picked} s={s} testerId={testerId} scriptId={script.id} step={step} picked={picked} storeKey={storeKey} onSent={(f) => { setSent(f); onSent(choice(picked).v); }} />
           )}
         </>
       )}
@@ -166,8 +226,56 @@ function StepCard({ s, script, step, testerId, mark, onWorked, onSent, onNext }:
   );
 }
 
-function Composer({ s, testerId, scriptId, step, verdict, onSent }: { s: State; testerId: string; scriptId: string; step: Step; verdict: Verdict; onSent: (f: Feedback) => void }) {
-  const [text, setText] = useState("");
+/** A note that isn't about one step: Problem, Idea or Praise, like the feedback button in an app. */
+function GeneralNote({ s, script, testerId, storeKey }: { s: State; script: Script; testerId: string; storeKey: string }) {
+  const saved = useMemo(() => loadDraft(storeKey), [storeKey]);
+  const [open, setOpen] = useState(!!saved);
+  const [kind, setKind] = useState<ChoiceId>(saved && KINDS.some((k) => k.id === saved.v) ? saved.v : "failed");
+  const [sent, setSent] = useState<Feedback | null>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const card = useRef<HTMLDivElement>(null);
+  const close = () => { dropDraft(storeKey); setOpen(false); setSent(null); requestAnimationFrame(() => opener.current?.focus()); };
+  if (!open) {
+    return (
+      <div className="run-general">
+        <button ref={opener} className="btn ghost sm" onClick={() => { setOpen(true); requestAnimationFrame(() => card.current?.querySelector<HTMLElement>(".seg button.on")?.focus()); }}>
+          <MessageSquarePlus size={14} />Something else to tell us?
+        </button>
+      </div>
+    );
+  }
+  const k = KINDS.find((x) => x.id === kind)!;
+  return (
+    <div className="run-general scard" ref={card}>
+      <div className="scard-top">
+        <span className="eyebrow">A note about {script.title}</span>
+        <button className="icon-btn" onClick={close} aria-label={sent ? "Close" : "Close and discard this note"} title={sent ? "Close" : "Close and discard"}><X size={16} /></button>
+      </div>
+      <div className="sact">Anything that isn’t about one step</div>
+      {sent ? (
+        <Sent s={s} f={sent} next={{ label: "Send another", onClick: () => setSent(null) }} />
+      ) : (
+        <>
+          <div className="seg run-kinds" role="radiogroup" aria-label="What kind of note">
+            {KINDS.map((x) => (
+              <button key={x.id} type="button" role="radio" aria-checked={kind === x.id} className={kind === x.id ? "on" : ""} onClick={() => setKind(x.id)}>{x.label}</button>
+            ))}
+          </div>
+          <Composer key={kind} s={s} testerId={testerId} scriptId={script.id} step={null} picked={kind} prompt={k.prompt} storeKey={storeKey} onSent={setSent} />
+        </>
+      )}
+    </div>
+  );
+}
+
+function Composer({ s, testerId, scriptId, step, picked, prompt, storeKey, onSent }: {
+  s: State; testerId: string; scriptId: string; step: Step | null; picked: ChoiceId; prompt?: string; storeKey: string; onSent: (f: Feedback) => void;
+}) {
+  const verdict = choice(picked).v;
+  const [text, setText] = useState(() => loadDraft(storeKey)?.text ?? "");
+  // Kept as they type, so a reload brings it back.
+  // A step keeps the choice even before a word is typed; a note about no step only once there's something in it.
+  useEffect(() => { if (text || step) saveDraft(storeKey, picked, text); else dropDraft(storeKey); }, [storeKey, picked, text, step]);
   const [coach, setCoach] = useState<Coach | null>(null);
   const [thinking, setThinking] = useState(false);
   const [answer, setAnswer] = useState<string | null>(null);
@@ -176,7 +284,6 @@ function Composer({ s, testerId, scriptId, step, verdict, onSent }: { s: State; 
   const [err, setErr] = useState<string | null>(null);
   const seq = useRef(0);
   const tester = testerOf(s, testerId)!;
-  const choice = CHOICES.find((c) => c.v === verdict)!;
   const shots = useShots();
 
   useEffect(() => {
@@ -185,14 +292,14 @@ function Composer({ s, testerId, scriptId, step, verdict, onSent }: { s: State; 
     setThinking(true);
     const t = setTimeout(async () => {
       try {
-        const r = await post<Coach>("/api/coach", { testerId, scriptId, stepId: step.id, verdict, text });
+        const r = await post<Coach>("/api/coach", { testerId, scriptId, stepId: step?.id ?? null, verdict, text });
         if (seq.current === mine) setCoach(r);
       } catch {} finally {
         if (seq.current === mine) setThinking(false);
       }
     }, 850);
     return () => clearTimeout(t);
-  }, [text, testerId, scriptId, step.id, verdict]);
+  }, [text, testerId, scriptId, step?.id, verdict]);
 
   const a = coach?.analysis;
   const sameAs = Object.entries(same).find(([, v]) => v === "yes")?.[0] ?? null;
@@ -207,7 +314,9 @@ function Composer({ s, testerId, scriptId, step, verdict, onSent }: { s: State; 
   async function send() {
     setSending(true); setErr(null);
     try {
-      onSent(await post<Feedback>("/api/feedback", { testerId, scriptId, stepId: step.id, verdict, text, sameAs, notSame, asked: answer ? a?.question : undefined, answer: answer ?? undefined, images: shots.images.length ? shots.images : undefined }));
+      const f = await post<Feedback>("/api/feedback", { testerId, scriptId, stepId: step?.id ?? null, verdict, text, sameAs, notSame, asked: answer ? a?.question : undefined, answer: answer ?? undefined, images: shots.images.length ? shots.images : undefined });
+      dropDraft(storeKey);
+      onSent(f);
     } catch (e) { setErr((e as Error).message); } finally { setSending(false); }
   }
 
@@ -216,13 +325,13 @@ function Composer({ s, testerId, scriptId, step, verdict, onSent }: { s: State; 
       <div className={`cap-drop${shots.over ? " over" : ""}`} {...shots.dropProps}>
         <label className="field">
           <span className="label">Tell us in your own words</span>
-          <textarea className="textarea" autoFocus value={text} onChange={(e) => setText(e.target.value)} onPaste={shots.onPaste} placeholder={choice.prompt} />
+          <textarea className="textarea" autoFocus value={text} onChange={(e) => setText(e.target.value)} onPaste={shots.onPaste} placeholder={prompt ?? choice(picked).prompt} />
         </label>
         <Shots shots={shots} />
         <div className="attached">
           <span><Lock size={12} />Attached for you</span>
           <span><Monitor size={13} />{tester.env.browser} · {tester.env.os} · {tester.env.device}</span>
-          <span><ListChecks size={13} />Step {step.n}</span>
+          <span><ListChecks size={13} />{step ? `Step ${step.n}` : "Not about one step"}</span>
         </div>
         <div className="row compose-send">
           <button className="btn primary lg" disabled={sending || text.trim().length < 2} onClick={send}>
@@ -363,7 +472,10 @@ function Shots({ shots }: { shots: ReturnType<typeof useShots> }) {
   );
 }
 
-function Sent({ s, f, onNext }: { s: State; f: Feedback; onNext: () => void }) {
+function Sent({ s, f, next }: { s: State; f: Feedback; next: { label: string; onClick: () => void } }) {
+  // Focus moves here from the button that sent it, which is gone now.
+  const go = useRef<HTMLButtonElement>(null);
+  useEffect(() => { go.current?.focus(); }, []);
   const g = s.groups.find((x) => x.id === f.groupId);
   const others = g ? g.memberIds.filter((id) => id !== f.id).length : 0;
   const name = testerOf(s, f.testerId)?.name.split(" ")[0];
@@ -379,7 +491,7 @@ function Sent({ s, f, onNext }: { s: State; f: Feedback; onNext: () => void }) {
           A person reads every note, and you’ll see what happens to it in My notes.
         </p>
         <div className="row wrap" style={{ marginTop: 16 }}>
-          <button className="btn primary" onClick={onNext}>Next step <ArrowRight size={15} /></button>
+          <button ref={go} className="btn primary" onClick={next.onClick}>{next.label} <ArrowRight size={15} /></button>
           <Link href="/notes" className="btn ghost">Track it in My notes</Link>
         </div>
       </div>

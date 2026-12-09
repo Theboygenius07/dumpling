@@ -1,6 +1,7 @@
 import { after } from "next/server";
 import { postSlack, slackOf } from "./integrations";
 import { read } from "./store";
+import { effectivePlan, teamOf } from "./teams";
 
 // Tells a team's chat about the moments that matter: a ticket made, a fix to
 // retest, a fix confirmed or reopened, a release signed off. Callers only
@@ -13,7 +14,7 @@ export type Moment =
   | { kind: "reopened"; ticketId: string; title: string; who: string; note?: string; how?: "tester" | "manager" | "tracker" }
   | { kind: "signoff"; decision: "go" | "go-with-risks" | "no-go"; by: string; note: string; url?: string };
 
-const DECISION = { go: "Go", "go-with-risks": "Go, with known risks", "no-go": "No-go" } as const;
+const DECISION = { go: "Go", "go-with-risks": "Go with risks", "no-go": "No-go" } as const;
 const n = (x: number, one: string, many: string) => `${x} ${x === 1 ? one : many}`;
 
 /** The message, in plain words. Slack turns bare links into links; nothing else needs formatting. */
@@ -40,6 +41,9 @@ export async function notify(ws: string, m: Moment): Promise<void> {
   try {
     const slack = await slackOf(ws);
     if (!slack || slack.moments[m.kind] === false) return;
+    // Slack alerts come with Team and up; a team that moved to Free keeps its settings but stops getting them.
+    const team = await teamOf(ws).catch(() => null);
+    if (team && !effectivePlan(team).integrations) return;
     const product = (await read(ws))?.cycle.product ?? "Dumpling";
     await postSlack(slack.url, words(m, product, process.env.APP_URL?.replace(/\/$/, "") || null));
   } catch {

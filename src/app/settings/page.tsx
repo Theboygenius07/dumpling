@@ -2,18 +2,19 @@
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { Dots, useStore } from "../ui";
-import { DeleteProduct, SettingsHead, WorkspaceTab } from "./parts";
+import { DeleteProduct, NoProduct, SettingsHead, WorkspaceTab } from "./parts";
 
 const OLD_TABS = ["people", "scripts", "integrations", "billing", "account"];
 
 export default function SettingsPage() {
-  const { s } = useStore();
+  const { s, empty } = useStore();
   const router = useRouter();
   // Old links used ?tab=people; each section now has its own address.
   useEffect(() => {
     const t = new URLSearchParams(location.search).get("tab");
     if (t && OLD_TABS.includes(t)) router.replace(`/settings/${t}`);
   }, [router]);
+  if (empty) return <NoProduct title="General" />;
   if (!s) return <div className="page loading"><Dots /></div>;
   return (
     <div className="page w-md">

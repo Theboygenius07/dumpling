@@ -23,6 +23,13 @@ export function sourceWords(f: Feedback): string | null {
   return p === "email" ? "By email" : `From ${name}`;
 }
 
+/** The other tool's name, when a note came from one: "Intercom", "Zendesk". Null for the widget, email and the API. */
+export function toolName(f: Feedback): string | null {
+  const p = f.origin?.provider?.toLowerCase();
+  if (!p || ["email", "webhook", "csv", "api"].includes(p)) return null;
+  return PROVIDER[p] ?? p.charAt(0).toUpperCase() + p.slice(1);
+}
+
 /** Where a note from outside the test runner came from, linked back to it when the other tool says where. */
 export function SourceTag({ f }: { f: Feedback }) {
   if (f.source === "tester") return null;

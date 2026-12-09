@@ -19,7 +19,7 @@ export async function GET(req: Request) {
 
 type Body = { joinByDomain?: boolean; select?: string; team?: string; teamName?: string; product?: string; productAbout?: string; ticketPrefix?: string; productUrl?: string; name?: string; manager?: string };
 
-/** Switch this browser to a workspace, or create a new one and switch to it. */
+/** Switch this browser to a product, or create a new one and switch to it. */
 export async function POST(req: Request) {
   const user = await userFrom(req);
   if (!user) return Response.json({ message: "Sign in first." }, { status: 401 });
@@ -27,7 +27,7 @@ export async function POST(req: Request) {
   if (!b) return Response.json({ message: "Nothing to do." }, { status: 400 });
 
   if (b.select) {
-    if (!(await workspacesOf(user.id)).includes(b.select)) return Response.json({ message: "You’re not a member of that workspace." }, { status: 403 });
+    if (!(await workspacesOf(user.id)).includes(b.select)) return Response.json({ message: "You’re not in that product." }, { status: 403 });
     return Response.json({ ok: true, id: b.select }, { headers: { "set-cookie": wsCookie(b.select) } });
   }
 

@@ -1,5 +1,5 @@
 import { db } from "@/lib/docs";
-import { CALL_WORDS, DECISION_WORDS, changesSince, readiness, type Call, type Problem, type Readiness, type Snapshot } from "@/lib/readiness";
+import { CALL_WORDS, COVERAGE_MIN, DECISION_WORDS, changesSince, cycleLabel, readiness, type Call, type Problem, type Readiness, type Snapshot } from "@/lib/readiness";
 import { marksOf } from "@/lib/runs";
 import { read } from "@/lib/store";
 import type { Signoff } from "@/lib/types";
@@ -16,6 +16,7 @@ const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "nume
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Europe/London" });
 const n = (x: number, one: string, many = `${one}s`) => `${x} ${x === 1 ? one : many}`;
 const SEV_WORDS: Record<string, string> = { blocker: "Blocker", major: "Major", minor: "Minor", cosmetic: "Cosmetic" };
+const RESULT_WORDS: Record<string, string> = { passed: "Passed", failed: "Failed", off: "Felt off", "not-run": "Not run" };
 const STATUS_WORDS: Record<string, string> = { open: "Open", "in-progress": "In progress", reopened: "Reopened", fixed: "Fixed, awaiting retest", verified: "Verified" };
 const TONE: Record<Call | Signoff["decision"], string> = { ready: "good", go: "good", risks: "warn", "go-with-risks": "warn", "not-ready": "bad", "no-go": "bad" };
 
@@ -46,22 +47,22 @@ function body(r: Readiness, latest: Signoff | null) {
         ${changes.length ? `<p class="muted">Since then: ${esc(changes.map((c) => c.text).join("; "))}.</p>` : `<p class="muted">Nothing has changed since.</p>`}
       </section>`
     : `<section class="decision"><div class="label">Release decision</div><div class="call">Not signed off yet</div><p class="muted">The team hasn’t made the call. The evidence so far is below.</p></section>`;
-  const reasons = r.why.length ? `<ul>${r.why.map((w) => `<li class="${TONE[w.call]}">${esc(w.text)}</li>`).join("")}</ul>` : `<p>No blockers or majors open, ${r.numbers.stepsRun} of ${r.numbers.steps} steps run, and every note decided.</p>`;
+  const reasons = r.why.length ? `<ul>${r.why.map((w) => `<li class="${TONE[w.call]}">${esc(w.text)}</li>`).join("")}</ul>` : `<p>No blockers or majors open, ${r.numbers.stepsRun} of ${n(r.numbers.steps, "step")} run, and every note decided.</p>`;
   const x = r.numbers;
-  const scripts = r.coverage.scripts.map((sc) => `<div class="row"><span class="grow"><b>${esc(sc.title)}</b> <span class="muted">· ${esc(sc.area)}</span></span><span class="cells">${sc.rows.map((st) => `<i class="${st.result}" title="Step ${st.n}"></i>`).join("")}</span><span class="meta">${sc.run} of ${sc.steps} run</span></div>`).join("");
+  const scripts = r.coverage.scripts.map((sc) => `<div class="row"><span class="grow"><b>${esc(sc.title)}</b> <span class="muted">· ${esc(sc.area)}</span></span><span class="cells">${sc.rows.map((st) => `<i class="${st.result}" title="Step ${st.n}: ${RESULT_WORDS[st.result]}"></i>`).join("")}</span><span class="meta">${sc.run} of ${sc.steps} run</span></div>`).join("");
   const { awaiting, reopened, verified } = r.retest;
   return `<main>
     <header><img src="/icon.svg" width="22" height="22" alt=""><b>dumpling</b><span class="grow"></span><span class="muted">Release report · ${esc(when(r.at))}</span></header>
-    <div class="eyebrow">${esc(r.product)} · ${esc(r.cycle.name)} · ${esc(day(r.cycle.startedAt))} to ${esc(day(r.cycle.endsAt))}</div>
+    <div class="eyebrow">${esc(cycleLabel(r.product, r.cycle.name))} · ${esc(day(r.cycle.startedAt))} to ${esc(day(r.cycle.endsAt))}</div>
     <h1>Can we release?</h1>
     ${decision}
     <section><h2>The evidence today: ${esc(CALL_WORDS[r.call])}</h2>${reasons}</section>
     <section><h2>Open problems <span class="muted">${n(x.blockers, "blocker")} · ${n(x.majors, "major")} · ${n(x.minors, "minor")} · ${x.cosmetic} cosmetic</span></h2>${r.open.length ? rows(r.open) : `<p class="muted">No open problems.</p>`}</section>
     <section><h2>Fixes and retests <span class="muted">${awaiting.length} awaiting · ${reopened.length} reopened · ${verified.length} verified</span></h2>${rows([...reopened, ...awaiting, ...verified], (p) => `${STATUS_WORDS[p.status]}${p.retest ? `, ${p.retest.ok} of ${p.retest.asked} confirmed` : ""}`) || `<p class="muted">No fixes yet.</p>`}</section>
-    <section><h2>Script coverage <span class="muted">${x.stepsRun} of ${x.steps} steps run · ${x.passed} passed · ${x.failed} failed</span></h2>${scripts || `<p class="muted">No test scripts yet.</p>`}
-      <p class="muted small">${n(r.coverage.testers.length, "tester")} took part. Each square is one step, showing its worst result: green passed, red failed, orange felt off, grey not run.</p></section>
-    <section><h2>Still to decide</h2><p>${r.review.notes ? `${n(r.review.notes, "note")} waiting for the team to read.` : "Every note has been read and decided."} ${r.ideas ? `${n(r.ideas, "idea")} filed for later, which don’t hold a release.` : ""}</p></section>
-    <footer class="muted small">Read-only. Dumpling gathers the evidence with plain rules: any blocker open means Not ready; a major open, a blocker fixed but not retested, under 80% of steps run, or notes waiting means Ready with risks. A named person makes the decision.</footer>
+    <section><h2>Script coverage${x.steps ? ` <span class="muted">${x.stepsRun} of ${n(x.steps, "step")} run · ${x.passed} passed · ${x.failed} failed · ${x.off} felt off</span>` : ""}</h2>${scripts ? `${scripts}
+      <p class="muted small">${n(r.coverage.testers.length, "tester")} took part. Each square is one step, showing its worst result: green passed, red failed, orange felt off, grey not run.</p>` : `<p class="muted">No test scripts yet.</p>`}</section>
+    <section><h2>Still to decide</h2><p>${r.review.notes ? `${n(r.review.notes, "note")} waiting for the team to read.` : "Every note has been read and decided."} ${r.ideas ? `${n(r.ideas, "idea")} filed for later. Ideas never hold a release.` : ""}</p></section>
+    <footer class="muted small">Read-only. Dumpling gathers the evidence with plain rules: any blocker open means Not ready; a major open, a blocker fixed but not retested, under ${Math.round(COVERAGE_MIN * 100)}% of steps run, or notes waiting means Ready with risks. A named person makes the decision.</footer>
   </main>`;
 }
 

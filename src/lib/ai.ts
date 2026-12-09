@@ -63,7 +63,7 @@ function describe(f: Pick<Feedback, "verdict" | "text">, ctx: Context, extra = "
   return [
     ctx.script ? `Test script: "${ctx.script.title}" (${ctx.script.area})` : "Test script: none, free feedback",
     ctx.step ? `Step ${ctx.step.n}: ${ctx.step.action}\nExpected: ${ctx.step.expected}` : "",
-    `Tester marked the step: ${f.verdict}`,
+    `Tester marked ${ctx.step ? "the step" : "it"}: ${f.verdict}${f.verdict === "worked" ? " (sent as praise or a general note)" : ""}`,
     ctx.tester ? `Tester environment: ${ctx.tester.env.browser}, ${ctx.tester.env.os}, ${ctx.tester.env.device}` : "",
     `Tester wrote: """${f.text}"""`,
     extra,
@@ -125,25 +125,27 @@ function rules(f: Pick<Feedback, "verdict" | "text">, ctx: Context): Analysis {
       ? "idea"
       : /\?$/.test(f.text.trim()) && f.verdict !== "failed"
         ? "question"
-        : f.verdict === "worked" && /love|great|delight|nice/.test(t)
+        : // A note sent with "it worked" is praise: the runner's "I liked something" and the widget's Praise both send it.
+          f.verdict === "worked"
           ? "praise"
           : words < 5
             ? "unclear"
             : "bug";
   const thin = words < 6;
+  const problem = kind === "bug" || kind === "unclear";
   return {
     kind,
     kindConfidence: thin ? 0.4 : 0.65,
-    kindWhy: thin ? "Only a few words, so this is a guess." : `Marked “${f.verdict}” on this step.`,
+    kindWhy: kind === "praise" ? "Sent as praise." : thin ? "Only a few words, so this is a guess." : ctx.step ? `Marked “${f.verdict}” on this step.` : `Sent as “${f.verdict}”, not about one step.`,
     summary: clip(f.text, 140),
     actual: kind === "bug" ? f.text : "",
     expected: kind === "bug" ? (ctx.step?.expected ?? "") : "",
     evidence: thin ? "thin" : words < 15 ? "some" : "strong",
-    missing: thin ? ["what they saw on screen", "how long they waited"] : [],
-    question: thin ? "Thanks for flagging this! What did you see on the screen when it went wrong?" : "",
-    options: thin ? ["Nothing at all", "A spinner that never stopped", "An error message"] : [],
+    missing: thin && problem ? ["what they saw on screen", "how long they waited"] : [],
+    question: thin && problem ? "Thanks for flagging this! What did you see on the screen when it went wrong?" : "",
+    options: thin && problem ? ["Nothing at all", "A spinner that never stopped", "An error message"] : [],
     severity: kind === "bug" ? (f.verdict === "failed" ? "major" : "minor") : "minor",
-    severityWhy: f.verdict === "failed" ? "The step did not complete." : "The step completed with a problem.",
+    severityWhy: !problem ? "Not a problem report." : !ctx.step ? "Not tied to a script step, so judged from the words alone." : f.verdict === "failed" ? "The step did not complete." : "The step completed with a problem.",
     facts: [],
     by: "rules",
   };
@@ -173,13 +175,76 @@ export function cosine(a: number[], b: number[]) {
   return dot / (Math.sqrt(na) * Math.sqrt(nb) || 1);
 }
 
-/** Words, for the no-model fallback. */
+// ---------- wording, for the no-model fallback ----------
+
+// Words that say nothing about which problem a note is about.
+const STOP = new Set(
+  ("a about above after again all also am an and any anything are as at back be been before being both but by can cannot cant could did didnt do does doesnt doing done dont down " +
+    "during each even ever every few for from further get gets getting go goes going got had has have having he her here him his how i if im in into is isnt it its itself " +
+    "ive just like me more most my no nor not now of off ok okay on once one only or other our out over own please really same seem seems seemed she should so some something " +
+    "still such than thank thanks that thats the their them then there these they thing this those through to too tried try trying under until up us very was wasnt way we " +
+    "were what when where which while who why will with wont would you your youre hi hello hey work works worked working happen happens happened bit lot also").split(" "),
+);
+
+// Past forms a suffix can't undo.
+const IRREGULAR: Record<string, string> = {
+  spun: "spin", paid: "pay", broke: "break", broken: "break", froze: "freeze", frozen: "freeze", shown: "show", took: "take", taken: "take",
+  sent: "send", made: "make", saw: "see", seen: "see", said: "say", stuck: "stick", hung: "hang", ran: "run", lost: "lose", left: "leave",
+  kept: "keep", came: "come", gave: "give", given: "give", wrote: "write", written: "write", chose: "choose", chosen: "choose", fell: "fall",
+  hid: "hide", hidden: "hide", began: "begin", begun: "begin", bought: "buy", found: "find", knew: "know", known: "know", went: "go", gone: "go",
+  shut: "shut", led: "lead", read: "read", typed: "type", logged: "log", signed: "sign", charged: "charge",
+};
+
+/** A word's stem, so "spins", "spinning" and "spun" match, and "paid" matches "pay". Rough, but the same word always lands on the same stem. */
+function stem(word: string): string {
+  let w = IRREGULAR[word] ?? word;
+  if (w.length > 7 && w.endsWith("ation")) w = w.slice(0, -5);
+  else if (w.length > 6 && w.endsWith("ment")) w = w.slice(0, -4);
+  else if (w.length > 5 && w.endsWith("ing")) w = w.slice(0, -3);
+  else if (w.length > 4 && w.endsWith("ied")) w = `${w.slice(0, -3)}y`;
+  else if (w.length > 4 && w.endsWith("ies")) w = `${w.slice(0, -3)}y`;
+  else if (w.length > 4 && w.endsWith("ed")) w = w.slice(0, -2);
+  else if (w.length > 4 && /(ss|sh|ch|x|z)es$/.test(w)) w = w.slice(0, -2);
+  else if (w.length > 5 && w.endsWith("ly")) w = w.slice(0, -2);
+  else if (w.length > 3 && w.endsWith("s") && !w.endsWith("ss") && !w.endsWith("us")) w = w.slice(0, -1);
+  if (w.length > 3 && /([b-df-hj-np-tv-z])\1$/.test(w) && !/(ll|ss|zz|ff)$/.test(w)) w = w.slice(0, -1);
+  if (w.length > 4 && w.endsWith("e")) w = w.slice(0, -1);
+  return w;
+}
+
+/** The words of a note that could tell one problem from another, each with the first way it was written. */
+function terms(text: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const raw of text.toLowerCase().replace(/[’'`]/g, "").match(/[a-z0-9]+/g) ?? []) {
+    if (raw.length < 3 || STOP.has(raw)) continue;
+    const st = stem(raw);
+    if (!STOP.has(st) && !out.has(st)) out.set(st, raw);
+  }
+  return out;
+}
+
+/**
+ * How alike two notes are in wording, 0..1. Shared words after stemming, measured
+ * against the shorter note and against both together, so a short note that repeats
+ * a long one scores well but a single shared word never does.
+ */
 export function overlap(a: string, b: string) {
-  const w = (s: string) => new Set(s.toLowerCase().match(/[a-z0-9]{4,}/g) ?? []);
-  const A = w(a), B = w(b);
+  const A = terms(a), B = terms(b);
+  if (!A.size || !B.size) return 0;
   let n = 0;
-  for (const x of A) if (B.has(x)) n++;
-  return n / Math.max(1, Math.min(A.size, B.size));
+  for (const x of A.keys()) if (B.has(x)) n++;
+  const small = Math.min(A.size, B.size);
+  const coef = n / small;
+  const dice = (2 * n) / (A.size + B.size);
+  // Two or three words can't carry much certainty, however many of them match.
+  const sure = 0.6 + 0.4 * Math.min(1, small / 4);
+  return Math.round(((coef + dice) / 2) * sure * 100) / 100;
+}
+
+/** The words two notes share, as the first note wrote them. */
+export function sharedWords(a: string, b: string, max = 4): string[] {
+  const B = terms(b);
+  return [...terms(a)].filter(([st]) => B.has(st)).map(([, w]) => w).slice(0, max);
 }
 
 const COMPARE = () => `You help run user acceptance testing for ${P()}. Two testers wrote feedback.

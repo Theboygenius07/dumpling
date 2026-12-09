@@ -19,7 +19,7 @@ export default function ResetPage() {
   async function go(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setErr(null);
-    try { await post("/api/auth/reset", { token, password: pw }); location.href = "/review"; } catch (e) { setErr((e as Error).message); setBusy(false); }
+    try { await post("/api/auth/reset", { token, password: pw }); location.href = "/welcome"; } catch (e) { setErr((e as Error).message); setBusy(false); }
   }
   if (valid === null) return <AuthFrame title="Choose a new password" sub="Checking your link…"><Dots /></AuthFrame>;
   if (!valid) {

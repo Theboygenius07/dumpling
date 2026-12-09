@@ -51,8 +51,8 @@ export const PLANS: Plan[] = [
     api: false,
     replay: false,
     auditExport: false,
-    support: "Help centre",
-    features: ["25 testers, 3 managers, 1 product", "Guided test runs and release sign-off", "Feedback widget with screenshots and logs", "Duplicates folded with plain rules", "Copy tickets anywhere"],
+    support: "Email, slower replies",
+    features: ["25 testers, 3 managers, 1 product", "Guided test runs and release sign-off", "Feedback widget with screenshots and logs", "Duplicates, drafted tickets and follow-up questions by plain rules", "Copy tickets anywhere"],
   },
   {
     id: "team",
@@ -70,7 +70,7 @@ export const PLANS: Plan[] = [
     replay: true,
     auditExport: false,
     support: "Email support",
-    features: ["Unlimited testers and developers", "3 managers, then £15 each", "3 products, 1,500 AI-read notes a month", "Two-way GitHub, Jira, Linear and Azure DevOps", "Session replay, Slack, Intercom and Zendesk"],
+    features: ["Unlimited testers and developers", "3 managers, then £15 a month each", "3 products, 1,500 AI-read notes a month", "Two-way GitHub, Jira, Linear and Azure DevOps", "Session replay, Slack, Intercom and Zendesk"],
   },
   {
     id: "business",
@@ -88,7 +88,7 @@ export const PLANS: Plan[] = [
     replay: true,
     auditExport: true,
     support: "Priority support",
-    features: ["Unlimited testers and developers", "10 managers, then £15 each", "10 products, 5,000 AI-read notes a month", "Export the decision log and priority support", "Everything in Team"],
+    features: ["Unlimited testers and developers", "10 managers, then £15 a month each", "10 products, 5,000 AI-read notes a month", "Export the decision log and priority support", "Everything in Team"],
   },
   {
     id: "enterprise",
