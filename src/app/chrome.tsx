@@ -420,9 +420,13 @@ export function SettingsNav({ s, path }: { s: State | null; path: string }) {
 }
 
 export function SearchButton() {
+  // Pages are rendered before anyone visits, with no keyboard to ask about, so this
+  // starts as "Ctrl" and switches to "⌘" once it's running on a Mac.
+  const [key, setKey] = useState("Ctrl");
+  useEffect(() => setKey(mod()), []);
   return (
     <button className="search-btn" onClick={() => dispatchEvent(new Event("dumpling:command"))}>
-      <Search size={14} /><span className="grow">Search</span><Keys k={[mod(), "K"]} />
+      <Search size={14} /><span className="grow">Search</span><Keys k={[key, "K"]} />
     </button>
   );
 }
