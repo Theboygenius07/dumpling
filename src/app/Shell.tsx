@@ -175,14 +175,17 @@ function WorkspaceSwitcher() {
     return () => removeEventListener("mousedown", close);
   }, [open]);
   if (!s) return null;
-  const sub = cycleOnly(s.cycle.product, s.cycle.name);
+  // The product is named on the line above, so the cycle drops it: "chalk beta · UAT cycle 1" reads "beta · UAT cycle 1".
+  const only = cycleOnly(s.cycle.product, s.cycle.name);
+  const lead = `${s.cycle.product.trim().toLowerCase()} `;
+  const sub = only !== s.cycle.name || lead.length < 2 || !s.cycle.name.toLowerCase().startsWith(lead) ? only : s.cycle.name.slice(lead.length).trim() || s.cycle.name;
   return (
     <div ref={ref} style={{ position: "relative" }}>
       <button className="cyc" onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} title="Switch product">
         <span className="ws-prod">{s.cycle.product.slice(0, 1).toUpperCase()}</span>
         <span className="cyc-text">
           <span className="cyc-name">{s.cycle.product}</span>
-          <span className="cyc-sub"><i />{sub}</span>
+          <span className="cyc-sub"><i /><span className="clip">{sub}</span></span>
         </span>
         <ChevronsUpDown size={14} className="muted" />
       </button>

@@ -34,7 +34,7 @@ function toldWords(s: State, members: Feedback[]) {
   if (n === 1) return told ? "The tester is told." : `${first(testerOf(s, members[0]!.testerId))} sent this ${fromWords(members[0]!)} and can’t be contacted here, so nobody is told.`;
   if (told === n) return `All ${n} testers are told and credited.`;
   if (!told) return "These came from your app or a connected tool, so nobody can be told here.";
-  return `${told} of ${n} are told and credited. The others came from your app or a connected tool and can’t be contacted here.`;
+  return `${told} of ${n} are told and credited. ${n - told === 1 ? "The other one" : "The others"} came from your app or a connected tool and can’t be contacted here.`;
 }
 
 /** Dumpling's read of the case in one slim line; the reasoning sits behind each part. */

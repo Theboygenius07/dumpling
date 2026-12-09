@@ -2,7 +2,7 @@ import type { Attachment, Feedback, Link, Script, Store, Tester, Verdict } from 
 
 // The product under test is chalk, an AI teaching whiteboard. The cycle is made
 // up: every tester and note is invented, and the scripts use only chalk's public
-// feature names ("Draw it", "Plan my course", "Record"). It is messy the way real
+// feature names ("Draw it", "Plan my course", "Replay"). It is messy the way real
 // UAT feedback is: one bug reported several ways, notes too thin to fix from,
 // ideas mixed in with bugs.
 
@@ -41,13 +41,13 @@ export const scripts: Script[] = [
     ],
   },
   {
-    id: "s_record",
-    title: "Record a class",
-    area: "Record",
+    id: "s_replay",
+    title: "Replay a board",
+    area: "Replay",
     steps: [
-      { id: "r1", n: 1, action: "Press Record and allow the microphone.", expected: "A timer starts counting." },
-      { id: "r2", n: 2, action: "Talk for about a minute, then press Stop.", expected: "Notes of what you said appear within two minutes." },
-      { id: "r3", n: 3, action: "Open the recording’s notes.", expected: "The notes cover the whole recording." },
+      { id: "v1", n: 1, action: "Open a finished board and press Replay.", expected: "The board redraws stroke by stroke, with the narration." },
+      { id: "v2", n: 2, action: "Export the replay as a video.", expected: "A video of the whole lesson is ready within two minutes." },
+      { id: "v3", n: 3, action: "Play the video to the end.", expected: "The video covers the whole lesson." },
     ],
   },
 ];
@@ -71,14 +71,14 @@ const raw: Raw[] = [
   ["t_chen", "s_board", "b4", "failed", "If you press play twice the narration starts again on top of itself, two voices at once.", 200],
   ["t_esme", "s_board", "b5", "failed", "I circled the graph but the answer explained the table next to it instead.", 190],
   ["t_dami", "s_course", "c3", "failed", "Quiz said 0/5 but I'm sure at least 3 were right. When I opened the answers, my picks were marked green.", 140],
-  ["t_bayo", "s_record", "r2", "failed", "The notes stop before the end. The last thing I said (about 20 seconds) is missing.", 100],
+  ["t_bayo", "s_replay", "v3", "failed", "The video stops before the end. The last section (about 20 seconds) is missing.", 100],
 
   // Thin evidence: not enough to start from yet.
   ["t_chen", "s_course", "c1", "off", "weird", 170],
-  ["t_femi", "s_record", "r1", "failed", "doesn't work", 90],
+  ["t_femi", "s_replay", "v1", "failed", "doesn't work", 90],
 
   // An idea, not a bug.
-  ["t_femi", "s_record", "r3", "idea", "Could the notes turn into a short quiz I can give my class?", 80],
+  ["t_femi", "s_replay", "v3", "idea", "Could the video have captions? I'd like to play it in class with the sound off.", 80],
 
   // Ideas, not bugs.
   ["t_ada", "s_board", "b3", "idea", "Would love to export the board as a PDF to hand out.", 220],

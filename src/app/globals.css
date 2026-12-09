@@ -197,6 +197,7 @@ img { max-width: 100%; }
 .cyc-text { display: flex; flex: 1; flex-direction: column; min-width: 0; line-height: 1.25; }
 .cyc-name { font-weight: 600; font-size: var(--fs-md); color: var(--text); }
 .cyc-sub { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--text-3); margin-top: 2px; white-space: nowrap; overflow: hidden; }
+.cyc-sub .clip { min-width: 0; }
 .cyc-sub i { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--green); }
 .sgroup { margin: 16px 0 4px; padding: 0 8px; font: 500 10.5px/1.5 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); }
 .sitem { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border-radius: var(--r-md); color: var(--text-2); font-weight: 450; transition: background 100ms, color 100ms; }
