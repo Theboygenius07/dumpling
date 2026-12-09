@@ -273,11 +273,11 @@ export function DumplingMark({ size = 22 }: { size?: number }) {
   );
 }
 
-/** The logo: the mark on its chilli tile, then the name in the display face. */
+/** The logo, as on the home page: the chilli bun, then the name in Fraunces. */
 export function Wordmark({ size = 22 }: { size?: number }) {
   return (
-    <span className="wordmark" style={{ fontSize: Math.round(size * 0.82) }}>
-      <span className="ws-mark" style={{ width: size, height: size, borderRadius: Math.round(size * 0.28) }}><DumplingMark size={Math.round(size * 0.8)} /></span>
+    <span className="wordmark" style={{ fontSize: Math.round(size * 0.96) }}>
+      <DumplingMark size={size} />
       dumpling
     </span>
   );

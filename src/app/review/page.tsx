@@ -59,11 +59,12 @@ export default function ReviewPage() {
   };
 
   const waiting = s.feedback.filter((f) => f.status === "asked");
-  const groups: { label: string; items: Item[] }[] = [
-    { label: "Bugs", items: items.filter((i) => i.type === "group" && i.family === "bug") },
-    { label: "Already known", items: items.filter((i) => i.type === "known") },
-    { label: "Ideas", items: items.filter((i) => i.type === "group" && i.family === "idea") },
-    { label: "Questions & praise", items: items.filter((i) => i.type === "single") },
+  // Each kind of case keeps one of the home page's paints, as a rule over its group.
+  const groups: { label: string; paint: string; items: Item[] }[] = [
+    { label: "Bugs", paint: "blossom", items: items.filter((i) => i.type === "group" && i.family === "bug") },
+    { label: "Already known", paint: "celadon", items: items.filter((i) => i.type === "known") },
+    { label: "Ideas", paint: "sky", items: items.filter((i) => i.type === "group" && i.family === "idea") },
+    { label: "Questions & praise", paint: "sun", items: items.filter((i) => i.type === "single") },
   ];
 
   return (
@@ -76,13 +77,13 @@ export default function ReviewPage() {
         </div>
         {groups.filter((g) => g.items.length).map((g) => (
           <div key={g.label}>
-            <div className="qgroup">{g.label}<span className="n">{g.items.length}</span></div>
+            <div className="qgroup" data-paint={g.paint}>{g.label}<span className="n">{g.items.length}</span></div>
             {g.items.map((i) => <QueueRow key={i.id} i={i} on={current?.id === i.id} onClick={() => pick(i.id)} />)}
           </div>
         ))}
         {waiting.length > 0 && (
           <div>
-            <div className="qgroup">Waiting on testers<span className="n">{waiting.length}</span></div>
+            <div className="qgroup" data-paint="ink">Waiting on testers<span className="n">{waiting.length}</span></div>
             {waiting.map((f) => (
               <div key={f.id} className="qrow static">
                 <Status kind="progress" />

@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Check, CircleCheck, ExternalLink, Heart, ImagePlus, Lightbulb, ListChecks, Lock, MessageSquarePlus, Monitor, Send, TriangleAlert, X } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, CircleCheck, ExternalLink, Heart, ImagePlus, Lightbulb, ListChecks, Lock, MessageSquarePlus, Monitor, Send, TriangleAlert, X } from "lucide-react";
 import type { Analysis, Feedback, Script, Step, Verdict } from "@/lib/types";
 import { Avatar, Dots, Empty, EVIDENCE, DumplingMark, KIND, Meter, post, testerOf, useStore, type State } from "../ui";
 import "../capture.css";
@@ -19,6 +19,8 @@ const CHOICES: { id: ChoiceId; v: Verdict; label: string; hint: string; icon: Re
   { id: "praise", v: "worked", label: "I liked something", hint: "Worth passing on", icon: <Heart size={13} strokeWidth={2.6} />, bg: "var(--pink)", fg: "#fff", prompt: "What did you like? The team will hear it." },
 ];
 const choice = (id: ChoiceId) => CHOICES.find((c) => c.id === id)!;
+// On a phone the chosen answer is all that shows, with "Change": tapping it again brings the others back.
+const PHONE = () => typeof window !== "undefined" && window.matchMedia("(max-width: 860px)").matches;
 
 // A note that isn't about one step, sorted the way the feedback button in an app sorts them.
 const KINDS: { id: ChoiceId; label: string; prompt: string }[] = [
@@ -93,12 +95,21 @@ function Runner({ s, testerId }: { s: State; testerId: string }) {
   useEffect(() => { setCurrent(opening()); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [scriptId, passes === null]);
 
   const done = script.steps.filter((st) => marks[st.id]).length;
+  // On a phone the scripts are a sheet from the bottom, opened from the script's name.
+  const [sheet, setSheet] = useState(false);
+  useEffect(() => {
+    if (!sheet) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setSheet(false); };
+    addEventListener("keydown", esc);
+    return () => removeEventListener("keydown", esc);
+  }, [sheet]);
   // Moving on puts the keyboard on the next step, so nobody has to find their place again.
   const focusNext = useRef(false);
   const finished = useRef<HTMLDivElement>(null);
   const advance = (st: Step) => {
     focusNext.current = true;
-    setCurrent(script.steps.find((x) => x.n > st.n && !marks[x.id])?.id ?? null);
+    // The next step still to do after this one, else the first one still to do anywhere.
+    setCurrent((script.steps.find((x) => x.n > st.n && !marks[x.id]) ?? script.steps.find((x) => x.id !== st.id && !marks[x.id]))?.id ?? null);
   };
   useEffect(() => {
     if (current !== null || !focusNext.current) return;
@@ -108,7 +119,7 @@ function Runner({ s, testerId }: { s: State; testerId: string }) {
 
   return (
     <div className="page runner">
-      <aside className="scripts stack-16">
+      <aside className="scripts stack-16 not-phone">
         <div>
           <div className="eyebrow" style={{ padding: "0 12px 8px" }}>Your test scripts</div>
           {s.scripts.map((x) => {
@@ -128,7 +139,42 @@ function Runner({ s, testerId }: { s: State; testerId: string }) {
       </aside>
 
       <section>
-        <div className="head" style={{ alignItems: "flex-start" }}>
+        {/* A phone: the script's name opens the others; the steps are a bar of segments, each one tappable. */}
+        <div className="run-top only-phone">
+          <button className="run-pick" onClick={() => setSheet(true)} aria-haspopup="dialog" aria-label={`${script.title}. Change script`}>
+            <span className="eyebrow">{script.area}</span>
+            <span className="run-title">{script.title}<ChevronDown size={20} strokeWidth={2.2} /></span>
+          </button>
+          <div className="run-segs" aria-label={`${done} of ${script.steps.length} steps done`}>
+            {script.steps.map((st) => (
+              <button key={st.id} className={`run-seg ${marks[st.id] ?? ""}${current === st.id ? " cur" : ""}`} onClick={() => setCurrent(st.id)}
+                aria-label={`Step ${st.n}${marks[st.id] ? `, ${CHOICES.find((c) => c.v === marks[st.id])!.label.toLowerCase()}` : ""}`} aria-current={current === st.id ? "step" : undefined} />
+            ))}
+          </div>
+          <div className="run-meta">
+            <span>{done} of {script.steps.length} done</span>
+            {s.cycle.productUrl && <a className="link" href={s.cycle.productUrl} target="_blank" rel="noreferrer">Open {s.cycle.product} <ExternalLink size={13} /></a>}
+          </div>
+        </div>
+        {sheet && (
+          <div className="sheet-wrap only-phone" onClick={(e) => { if (e.target === e.currentTarget) setSheet(false); }}>
+            <div className="sheet" role="dialog" aria-modal="true" aria-label="Your test scripts">
+              <div className="sheet-grip" aria-hidden />
+              <div className="eyebrow" style={{ padding: "0 12px 8px" }}>Your test scripts</div>
+              {s.scripts.map((x) => {
+                const n = x.steps.filter((st) => marks[st.id]).length;
+                return (
+                  <button key={x.id} className={`script-btn ${x.id === scriptId ? "on" : ""}`} onClick={() => { setScriptId(x.id); setSheet(false); }}>
+                    <div className="row between"><span className="t">{x.title}</span><span className="small muted">{n}/{x.steps.length}</span></div>
+                    <div className="progress"><i style={{ width: `${(n / x.steps.length) * 100}%` }} /></div>
+                  </button>
+                );
+              })}
+              <p className="small muted sheet-note">Testing as {tester.name.split(" ")[0]}. {tester.env.browser} · {tester.env.os} · {tester.env.device} is attached to every note, so there&rsquo;s nothing to type.</p>
+            </div>
+          </div>
+        )}
+        <div className="head not-phone" style={{ alignItems: "flex-start" }}>
           <div>
             <div className="eyebrow">{script.area}</div>
             <h1>{script.title}</h1>
@@ -136,7 +182,7 @@ function Runner({ s, testerId }: { s: State; testerId: string }) {
           </div>
           {s.cycle.productUrl && <a className="btn head-aside" href={s.cycle.productUrl} target="_blank" rel="noreferrer">Open {s.cycle.product} <ExternalLink size={14} /></a>}
         </div>
-        <div className="row run-progress">
+        <div className="row run-progress not-phone">
           <div className="progress lg grow"><i style={{ width: `${(done / script.steps.length) * 100}%` }} /></div>
           <span className="small muted">{done} of {script.steps.length} done</span>
         </div>
@@ -147,7 +193,7 @@ function Runner({ s, testerId }: { s: State; testerId: string }) {
             const isCur = current === st.id;
             const last = i === script.steps.length - 1;
             return (
-              <div key={st.id} className="srow">
+              <div key={st.id} className={`srow${isCur ? " is-cur" : ""}`}>
                 <div className="srail">
                   <span className={`snum ${mark ?? (isCur ? "cur" : "")}`}>{mark === "worked" ? <Check size={15} strokeWidth={3} /> : st.n}</span>
                   {!last && <span className="sline" />}
@@ -207,15 +253,18 @@ function StepCard({ s, script, step, testerId, mark, storeKey, focusRef, onWorke
         <Sent s={s} f={sent} next={{ label: "Next step", onClick: onNext }} />
       ) : (
         <>
-          <div className="label" style={{ marginTop: 20 }}>How did it go?</div>
-          <div className="choices">
-            {CHOICES.map((c, i) => (
-              <button key={c.id} ref={i === 0 ? firstChoice : undefined} className={`choice ${picked === c.id ? "on" : ""}`} aria-pressed={c.id === "worked" ? undefined : picked === c.id}
-                onClick={() => (c.id === "worked" ? onWorked() : setPicked(c.id))}>
-                <span className="ic" style={{ background: c.bg, color: c.fg }}>{c.icon}</span>
-                <span><b>{c.label}</b><span>{c.hint}</span></span>
-              </button>
-            ))}
+          <div className="answers" data-picked={picked ?? undefined}>
+            <div className="label">How did it go?</div>
+            <div className="choices">
+              {CHOICES.map((c, i) => (
+                <button key={c.id} ref={i === 0 ? firstChoice : undefined} data-id={c.id} className={`choice ${picked === c.id ? "on" : ""}`} aria-pressed={c.id === "worked" ? undefined : picked === c.id}
+                  onClick={() => (c.id === "worked" ? onWorked() : setPicked(picked === c.id && PHONE() ? null : c.id))}>
+                  <span className="ic" style={{ background: c.bg, color: c.fg }}>{c.icon}</span>
+                  <span><b>{c.label}</b><span>{c.hint}</span></span>
+                  {picked === c.id && <span className="choice-change only-phone">Change</span>}
+                </button>
+              ))}
+            </div>
           </div>
           {picked && picked !== "worked" && (
             <Composer key={picked} s={s} testerId={testerId} scriptId={script.id} step={step} picked={picked} storeKey={storeKey} onSent={(f) => { setSent(f); onSent(choice(picked).v); }} />
@@ -333,13 +382,6 @@ function Composer({ s, testerId, scriptId, step, picked, prompt, storeKey, onSen
           <span><Monitor size={13} />{tester.env.browser} · {tester.env.os} · {tester.env.device}</span>
           <span><ListChecks size={13} />{step ? `Step ${step.n}` : "Not about one step"}</span>
         </div>
-        <div className="row compose-send">
-          <button className="btn primary lg" disabled={sending || text.trim().length < 2} onClick={send}>
-            {sending ? <>Sending <Dots /></> : <>Send to the team <Send size={15} /></>}
-          </button>
-          <span className="small muted">A person reads every note.</span>
-        </div>
-        {err && <p className="err" role="alert" style={{ marginTop: 8 }}>{err}</p>}
       </div>
 
       <div className="coach" aria-live="polite">
@@ -358,7 +400,7 @@ function Composer({ s, testerId, scriptId, step, picked, prompt, storeKey, onSen
               <div className="small muted" style={{ marginTop: 8 }}>Sounds like {a.kind === "idea" ? "an idea" : a.kind === "unclear" ? "something’s wrong" : `a ${KIND[a.kind].toLowerCase()}`} · {EVIDENCE[a.evidence].label.toLowerCase()}</div>
             </div>
             {a.question && (
-              <div className="bubble">
+              <div className="bubble ask">
                 <div className="label">One quick question (optional)</div>
                 {a.question}
                 <div className="row wrap" style={{ marginTop: 8 }}>
@@ -386,6 +428,17 @@ function Composer({ s, testerId, scriptId, step, picked, prompt, storeKey, onSen
             )}
           </>
         )}
+      </div>
+
+      {/* After Dumpling's question, so a phone reaches it before the button; docked above the tabs there. */}
+      <div className="compose-foot">
+        <div className="row compose-send">
+          <button className="btn primary lg" disabled={sending || text.trim().length < 2} onClick={send}>
+            {sending ? <>Sending <Dots /></> : <>Send to the team <Send size={15} /></>}
+          </button>
+          <span className="small muted">A person reads every note.</span>
+        </div>
+        {err && <p className="err" role="alert" style={{ marginTop: 8 }}>{err}</p>}
       </div>
     </div>
   );

@@ -58,7 +58,7 @@
 
 /* ---------- hero: centred, the testers sit inside the headline ---------- */
 .site-hero > .site-wrap { display: flex; flex-direction: column; align-items: center; padding-top: 112px; padding-bottom: 96px; text-align: center; }
-.site-hero h1 { max-width: 980px; margin-top: 28px; font: 650 clamp(46px, 7.4vw, 96px)/0.98 var(--display); letter-spacing: -0.048em; text-wrap: balance; }
+.site-hero h1 { max-width: 980px; margin-top: 28px; font: 460 clamp(46px, 7.4vw, 96px)/0.98 var(--display); font-variation-settings: "SOFT" 50, "WONK" 0; letter-spacing: -0.02em; text-wrap: balance; }
 .hl-avs { display: inline-flex; vertical-align: 0.06em; margin: 0 0.06em; }
 /* the avatar's own font-size sets its em, so its size is written in that em: 0.165em x 3.6 = 0.6 of the headline */
 .hl-avs .avatar { width: 3.6em; height: 3.6em; font-size: 0.165em; font-weight: 600; letter-spacing: 0; box-shadow: 0 0 0 0.3em var(--bg); }
@@ -80,7 +80,7 @@
 
 /* ---------- statement ---------- */
 .site-statement > .site-wrap { padding-top: 120px; padding-bottom: 72px; }
-.site-statement h2 { max-width: 900px; margin-top: 24px; font: 650 clamp(36px, 5vw, 64px)/1 var(--display); letter-spacing: -0.045em; text-wrap: balance; }
+.site-statement h2 { max-width: 900px; margin-top: 24px; font: 460 clamp(36px, 5vw, 64px)/1 var(--display); font-variation-settings: "SOFT" 50, "WONK" 0; letter-spacing: -0.02em; text-wrap: balance; }
 .site-statement .lede { max-width: 560px; margin-top: 24px; }
 
 /* ---------- three figures, three cells ---------- */
@@ -90,7 +90,7 @@
 .site-fig:hover { background: var(--sub); }
 .site-fig + .site-fig { border-left: 1px solid var(--border-2); }
 .site-fig-art { height: 220px; display: grid; place-items: center; }
-.site-fig h3 { font: 650 19px/1.25 var(--display); letter-spacing: -0.025em; }
+.site-fig h3 { font: 460 19px/1.25 var(--display); font-variation-settings: "SOFT" 50, "WONK" 0; letter-spacing: -0.02em; }
 .site-fig p { margin-top: 8px; font-size: 15px; line-height: 1.55; color: var(--text-2); max-width: 300px; text-wrap: pretty; }
 .fig-svg { width: 220px; height: 176px; max-width: 100%; overflow: visible; }
 .fig-svg polygon, .fig-svg path, .fig-svg polyline { fill: none; stroke: var(--border-3); stroke-width: 1; stroke-linejoin: round; transition: stroke 240ms; }
@@ -116,13 +116,13 @@
 .site-feature.flip .site-feature-text { order: 2; padding: 40px 56px 44px 40px; }
 .site-feature.flip .site-feature-art { order: 1; padding: 40px 40px 40px 0; border-left: 0; border-right: 1px solid var(--border-2); }
 .site-feature.flip .site-feature-art .site-shot { border-radius: 0 var(--r-lg) var(--r-lg) 0; }
-.site-feature h2 { font: 650 clamp(30px, 3.4vw, 44px)/1.02 var(--display); letter-spacing: -0.042em; }
+.site-feature h2 { font: 460 clamp(30px, 3.4vw, 44px)/1.02 var(--display); font-variation-settings: "SOFT" 50, "WONK" 0; letter-spacing: -0.02em; }
 .site-feature-text p { max-width: 400px; margin-top: 20px; font-size: 16px; line-height: 1.6; color: var(--text-2); text-wrap: pretty; }
 
 /* ---------- final call ---------- */
 .site-cta > .site-wrap { display: flex; flex-direction: column; align-items: center; padding-top: 112px; padding-bottom: 112px; text-align: center; }
 .site-cta .bun { margin-bottom: 20px; }
-.site-cta h2 { font: 650 clamp(40px, 6vw, 76px)/1 var(--display); letter-spacing: -0.048em; }
+.site-cta h2 { font: 460 clamp(40px, 6vw, 76px)/1 var(--display); font-variation-settings: "SOFT" 50, "WONK" 0; letter-spacing: -0.02em; }
 .site-cta .lede { margin-top: 16px; }
 
 /* ---------- footer, and the name, signed across the bottom ---------- */
@@ -139,7 +139,7 @@
 .site-foot-in > div > span { cursor: default; }
 .site-foot-in > div > .site-logo { min-height: 0; color: var(--text); }
 .sign-band > .site-wrap { padding: 0 32px; overflow: hidden; }
-.site-sign { margin: 0; padding-top: 8px; font: 700 clamp(88px, 20.5vw, 262px)/0.8 var(--display); letter-spacing: -0.06em; color: var(--accent); text-align: center; white-space: nowrap; user-select: none; transform: translateY(0.1em); }
+.site-sign { margin: 0; padding-top: 8px; font: 480 clamp(88px, 20.5vw, 262px)/0.8 var(--display); font-variation-settings: "SOFT" 50, "WONK" 0; letter-spacing: -0.02em; color: var(--accent); text-align: center; white-space: nowrap; user-select: none; transform: translateY(0.1em); }
 
 /* ---------- smaller screens ---------- */
 @media (max-width: 1100px) {

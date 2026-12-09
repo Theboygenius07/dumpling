@@ -137,8 +137,39 @@ export function Shell({ children }: { children: React.ReactNode }) {
           )}
         </div>
       </div>
+      {s && !inSettings && <TabBar path={path} items={tabsFor(myRole === "manager" ? view(role) : (myRole as View), groups)} onMore={() => setNav(true)} moreOpen={nav} />}
       {overlays}
     </div>
+  );
+}
+
+/** A phone's places for the role in view: a tester runs tests and reads their notes; a manager
+    reviews, sorts ideas, reads insights and signs off; a developer works tickets. */
+function tabsFor(v: View, groups: { label: string; items: Item[] }[]): Item[] {
+  const all = groups.flatMap((g) => g.items);
+  const pick = (...hrefs: string[]) => hrefs.map((h) => all.find((i) => i.href === h)).filter(Boolean) as Item[];
+  return v === "tester" ? pick("/test", "/notes") : v === "developer" ? pick("/tickets", "/signoff") : pick("/review", "/ideas", "/insights", "/signoff");
+}
+
+/** On a phone the sidebar's places for this role sit along the bottom, under the thumb;
+    everything else is one tap away behind More. */
+function TabBar({ path, items, onMore, moreOpen }: { path: string; items: Item[]; onMore: () => void; moreOpen: boolean }) {
+  return (
+    <nav className="tabbar" aria-label="Places">
+      {items.map((i) => {
+        const on = path === i.href || path.startsWith(i.href + "/");
+        return (
+          <Link key={i.href} href={i.href} className="tab" aria-current={on ? "page" : undefined}>
+            <span className="tab-ic">{i.icon}{i.n != null && i.n > 0 && i.hot ? <b className="tab-n">{i.n}</b> : null}</span>
+            <span className="tab-l">{i.label}</span>
+          </Link>
+        );
+      })}
+      <button type="button" className="tab" onClick={onMore} aria-expanded={moreOpen} aria-controls="app-nav">
+        <span className="tab-ic"><Menu size={22} strokeWidth={1.9} /></span>
+        <span className="tab-l">More</span>
+      </button>
+    </nav>
   );
 }
 

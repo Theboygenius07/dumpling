@@ -9,7 +9,7 @@
 
 /* the reading */
 .so-verdict { display: flex; align-items: center; gap: 14px; }
-.so-call { margin-top: 2px; font: 650 30px/1.15 var(--display); letter-spacing: -0.035em; color: var(--text); }
+.so-call { margin-top: 2px; font: 460 32px/1.12 var(--display); letter-spacing: -0.02em; color: var(--text); }
 .so-reasons, .so-notes { margin: 16px 0 0; padding: 0; list-style: none; }
 .so-reasons li { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 4px 0; border-top: 1px solid var(--border); font-weight: 500; }
 .so-reasons li:first-child { border-top: 0; }
